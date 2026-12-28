@@ -89,6 +89,8 @@ export type SongUnit = {
 
 export type SongSummary = {
     readonly name: string
+    /** Timeline markers, e.g. "Verse 2", in song positions (PPQN) */
+    readonly markers: readonly { readonly position: number; readonly label: string }[]
     readonly bpm: number
     readonly timeSignature: { readonly numerator: number; readonly denominator: number }
     readonly duration: number
@@ -102,6 +104,7 @@ const project = await openDAW.getProject()
 const tempo = project.tempoTrack
 return {
     name: project.name,
+    markers: (project.markers ?? []).map(marker => ({position: marker.position, label: marker.label})),
     bpm: project.bpm,
     timeSignature: {numerator: project.timeSignature.numerator, denominator: project.timeSignature.denominator},
     duration: project.duration,

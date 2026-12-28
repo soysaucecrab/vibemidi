@@ -50,7 +50,7 @@ afterEach(async () => {
 describe("tool list", () => {
     it("offers typed tools and never a script runner", async () => {
         const { tools } = await client.listTools()
-        expect(tools.map(t => t.name).sort()).toEqual(["analyze", "compare", "get_focus", "get_song", "read_notes", "revert", "shape_sound", "status"])
+        expect(tools.map(t => t.name).sort()).toEqual(["analyze", "compare", "get_focus", "get_song", "read_notes", "revert", "shape_sound", "status", "transform_notes"])
         const shape = tools.find(t => t.name === "shape_sound")!
         expect(shape.description).toContain("muffle (sound)")
         expect(shape.description).toContain("먹먹하게")
@@ -157,6 +157,24 @@ describe("notes through MCP", () => {
         const notes = await call("read_notes", { track: "Lead", from_bar: 2, to_bar: 2 })
         expect((notes.json as { shown: { pitch: string }[] }).shown.map(n => n.pitch)).toEqual(["A3", "C4", "E4"])
         expect((await call("read_notes", { track: "Organ" })).text).toContain('No track named "Organ"')
+    })
+})
+
+describe("note edits through MCP", () => {
+    it("thins bars and reverts by edit_id, and reports markers", async () => {
+        project.data.markers = [{ position: 4 * 3840, label: "Verse 2" }]
+        const bass = project.addUnit("Bass")
+        project.addNoteRegion(bass, 0, 8 * 3840, Array.from({ length: 64 }, (_, i) => ({ position: i * 480, duration: 480, pitch: 36 })))
+        await connectStudio()
+        expect((await call("get_song")).json).toMatchObject({ markers: [{ label: "Verse 2", bar: 5 }] })
+        const done = await call("transform_notes", { track: "Bass", from_bar: 5, to_bar: 8, op: "thin" })
+        expect(done.isError).toBe(false)
+        expect((done.json as { did: string }).did).toMatch(/^thin on Bass, bars 5-8 \(amount 0\.5\): 32 -> \d+ notes/)
+        const count = () => project.data.units[0]!.noteRegions[0]!.notes.length
+        expect(count()).toBeLessThan(64)
+        expect((await call("revert", { edit_id: (done.json as { edit_id: string }).edit_id })).isError).toBe(false)
+        expect(count()).toBe(64)
+        expect((await call("transform_notes", { track: "Bass", from_bar: 5, to_bar: 8, op: "shuffle" })).isError).toBe(true)
     })
 })
 

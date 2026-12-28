@@ -48,6 +48,7 @@ export type FakeProjectData = {
     duration: number
     tempoEvents: number
     units: FakeUnitData[]
+    markers?: { position: number; label: string }[]
 }
 
 /** Renders a project copy to audio. Gets the data so a test can make the sound depend on automation. */
@@ -278,6 +279,7 @@ const workingCopy = (studio: FakeProject): unknown => {
         set duration(value: number) {data.duration = value},
         get tempoTrack() {return { enabled: data.tempoEvents > 0, events: new Array(data.tempoEvents).fill({}) }},
         get audioUnits() {return data.units.map(unitApi)},
+        get markers() {return (data.markers ?? []).map(m => ({ ...m }))},
         findAudioUnit(label: string) {
             const unit = data.units.find(u => u.label === label)
             return unit ? unitApi(unit) : null

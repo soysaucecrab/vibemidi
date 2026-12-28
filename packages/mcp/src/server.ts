@@ -3,7 +3,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
-import { VOCAB } from "@vibemidi/music-core"
+import { NOTE_OPS, VOCAB, type NoteOp } from "@vibemidi/music-core"
 import { NotConnectedError, StudioError, UserCancelledError } from "@vibemidi/studio-link"
 import {
     analyze,
@@ -15,6 +15,7 @@ import {
     readNotes,
     revertEdit,
     shapeSound,
+    transformNotes,
     type Edit,
 } from "@vibemidi/tools"
 import { z } from "zod"
@@ -111,7 +112,8 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
     }, async () => guarded(async () => {
         const song = await getSong(host.studio)
         const bar = 3840 * song.timeSignature.numerator / song.timeSignature.denominator
-        return text({ ...song, bars: Math.round(song.duration / bar), note: DATA_NOTE })
+        const markers = song.markers.map(m => ({ label: m.label, bar: Math.floor(m.position / bar) + 1 }))
+        return text({ ...song, markers, bars: Math.round(song.duration / bar), note: DATA_NOTE })
     }))
 
     server.registerTool("get_focus", {
@@ -206,9 +208,42 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
         return text({ ...result, note: DATA_NOTE })
     }))
 
+    const noteOps = Object.keys(NOTE_OPS) as [NoteOp, ...NoteOp[]]
+    const noteOpCatalog = Object.entries(NOTE_OPS).map(([op, info]) =>
+        `- ${op} (${info.kind}): ko: ${info.expressions.ko.join(", ")}; en: ${info.expressions.en.join(", ")}. amount: ${info.amount}, default ${info.defaultAmount}.`).join("\n")
+
+    server.registerTool("transform_notes", {
+        title: "Change the notes of bars",
+        description: "Changes the notes of one track that start inside whole bars, as one undo step, then reads them back. "
+            + "Other tracks and bars are not touched. Refuses looping regions (every repeat would change). Operations:\n" + noteOpCatalog,
+        inputSchema: {
+            track: z.string().min(1).describe("Track (unit) label exactly as get_song shows it"),
+            from_bar: z.number().int().min(1),
+            to_bar: z.number().int().min(1),
+            op: z.enum(noteOps),
+            amount: z.number().min(-24).max(24).optional().describe("See the operation's amount; omit for its default"),
+        },
+        annotations: { destructiveHint: false },
+    }, async args => guarded(async () => {
+        if (args.to_bar < args.from_bar) {return failure("to_bar must not be before from_bar")}
+        const result = await transformNotes(host.studio, {
+            track: args.track, fromBar: args.from_bar, toBar: args.to_bar, op: args.op,
+            ...(args.amount === undefined ? {} : { amount: args.amount }),
+        })
+        edits.set(result.edit.id, result.edit)
+        return text({
+            edit_id: result.edit.id,
+            did: `${args.op} on ${args.track}, bars ${args.from_bar}-${args.to_bar} (amount ${result.amount}): `
+                + `${result.before.notes} -> ${result.after.notes} notes (${result.before.notesPerBar} -> ${result.after.notesPerBar} per bar), `
+                + `${result.removed} removed, ${result.changed} changed. One undo in openDAW removes it.`,
+            before: result.before,
+            after: result.after,
+        })
+    }))
+
     server.registerTool("compare", {
         title: "Listen before or after",
-        description: "Switches an edit's devices off (state \"before\") or on (\"after\") so the user can listen in openDAW. "
+        description: "Sound edits only: switches an edit's devices off (state \"before\") or on (\"after\") so the user can listen in openDAW. "
             + "Every edit of the same recipe on that track switches together. Leave it on \"after\" to keep the edit.",
         inputSchema: { edit_id: z.string(), state: z.enum(["before", "after"]) },
     }, async args => guarded(async () => {
