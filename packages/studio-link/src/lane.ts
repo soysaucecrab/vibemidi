@@ -338,7 +338,14 @@ export type RevertLaneParams = {
 }
 
 export type RevertLaneResult =
-    | { readonly reverted: true; readonly restored: readonly string[]; readonly removedTrack: boolean; readonly removedEffect: boolean }
+    | {
+        readonly reverted: true
+        /** Uuids of the regions actually removed (a region may have come back under a new uuid) */
+        readonly removed: readonly string[]
+        readonly restored: readonly string[]
+        readonly removedTrack: boolean
+        readonly removedEffect: boolean
+    }
     | { readonly reverted: false; readonly reason: "track-missing" | "changed"; readonly uuid?: string }
 
 /** Undoes a lane change if nobody touched the result since. */
@@ -350,10 +357,12 @@ const track = project.findByUuid(P.trackUuid)
 if (!track) {return {reverted: false, reason: "track-missing"}}
 const doomed = []
 for (const snapshot of P.remove) {
-    const region = project.findByUuid(snapshot.uuid)
+    // A later revert may have put the region back under a new uuid: same content counts as untouched
+    const region = project.findByUuid(snapshot.uuid) ?? track.regions.find(r => sameRegion(r, snapshot))
     if (!region || !sameRegion(region, snapshot)) {return {reverted: false, reason: "changed", uuid: snapshot.uuid}}
     doomed.push(region)
 }
+const removed = doomed.map(region => region.uuid)
 for (const region of doomed) {region.remove()}
 const restored = P.restore.map(spec => {
     const region = track.addRegion({position: spec.position, duration: spec.duration, loopDuration: spec.duration, label: spec.label})
@@ -374,4 +383,4 @@ if (P.removeEffectUuid !== null) {
     }
 }
 project.openInStudio()
-return {reverted: true, restored, removedTrack, removedEffect}`
+return {reverted: true, removed, restored, removedTrack, removedEffect}`

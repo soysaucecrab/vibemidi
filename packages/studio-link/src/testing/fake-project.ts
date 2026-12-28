@@ -1,5 +1,5 @@
 // A small model of the openDAW scripting API, enough to run studio-link's templates in tests.
-// It mirrors behaviour observed live (docs/findings.md): getProject hands out a copy, openInStudio applies it,
+// It mirrors openDAW as read from its source (SPEC 3.3): getProject hands out a copy, openInStudio applies it,
 // and an edit made in the studio while a script runs makes openInStudio do nothing without an error.
 
 let counter = 0

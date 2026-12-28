@@ -1,0 +1,14 @@
+{
+  "name": "@vibemidi/tools",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@vibemidi/music-core": "0.0.0",
+    "@vibemidi/studio-link": "0.0.0"
+  }
+}

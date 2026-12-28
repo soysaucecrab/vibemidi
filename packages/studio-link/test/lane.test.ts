@@ -215,7 +215,7 @@ describe("revertLaneScript", () => {
             removeTrackIfEmpty: first.track.created,
             removeEffectUuid: first.effect.created ? first.effect.uuid : null,
         }))
-        expect(result).toEqual({ reverted: true, restored: [], removedTrack: true, removedEffect: true })
+        expect(result).toEqual({ reverted: true, removed: [added!.uuid], restored: [], removedTrack: true, removedEffect: true })
         expect(project.data.units[0]).toMatchObject({ effects: [], valueTracks: [] })
     })
 
