@@ -400,7 +400,7 @@ return { eq: eq.uuid, lane: lane.uuid }
 ### M6. 배포
 - [~] npm에 MCP 서버를 올리고 `npx`로 실행할 수 있다 (2026-12-29: `npm run build`로 게시할 패키지를 만들고, 컴파일된 서버가 도는 것을 확인했다. 패키지 이름 확정과 게시는 사용자 결정 대기, `docs/distribution.md`)
 - [~] 스킬과 서버 등록을 하나로 묶은 Claude Code 플러그인을 낸다 (2026-12-29: 형식 확인. `.claude-plugin/plugin.json`과 `marketplace.json`을 만들었고 `claude plugin validate`를 통과했다. `--plugin-dir`로 올려 도구 12개를 확인했다. 의존성까지 묶은 번들이 생기기 전에는 `npm install`을 마친 폴더에서만 동작한다)
-- [ ] Claude Desktop용 설치 방법을 낸다 (형식은 `.mcpb` 번들로 확인했다. 번들 JS가 필요하다. 그전까지는 README의 `claude_desktop_config.json` 방법을 쓴다)
+- [x] Claude Desktop용 설치 방법을 낸다 (2026-12-29: `npm run build:mcpb` → `build/vibemidi.mcpb`, 5.7MB. manifest 0.3, Node 서버, 의존성 포함. 저장소 밖에 풀고 매니페스트대로 실행하자 도구 12개가 매니페스트와 같았고 실제 openDAW에 연결됐다. 사용자 Desktop에 설치하는 것은 사용자가 한다. 파일을 공개 배포하려면 게시 결정이 필요하다)
 
 **M3의 블라인드 비교가 이 프로젝트의 갈림길이다.** 같은 모델이 공식 릴레이로 직접 스크립트를 쓴 결과보다 낫지 않으면 기능을 늘리지 말고 분석과 도구를 고친다. (2026-12-29: 평가자 1명의 결과로 사용자가 진행을 결정했다. M3 기록 참고)
 

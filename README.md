@@ -55,7 +55,9 @@ claude mcp add vibemidi -- node --disable-warning=ExperimentalWarning <저장소
 
 스킬은 `skills/vibemidi`를 `~/.claude/skills/vibemidi`로 링크하거나 복사한다.
 
-**Claude Desktop:** `claude_desktop_config.json`의 `mcpServers`에 다음을 더한다.
+**Claude Desktop (번들):** `npm run build:mcpb`로 `build/vibemidi.mcpb`를 만들고, Claude Desktop에 끌어다 놓거나 더블클릭해 설치한다. 의존성까지 들어 있어 따로 설치할 것이 없다. 스킬은 들어 있지 않고, 서버 안내문(한국어로 답하기 등)만 들어 있다.
+
+**Claude Desktop (직접 등록):** `claude_desktop_config.json`의 `mcpServers`에 다음을 더한다.
 
 ```json
 "vibemidi": { "command": "node", "args": ["--disable-warning=ExperimentalWarning", "<저장소>/packages/mcp/src/main.ts"] }
@@ -82,6 +84,8 @@ npm test            단위 테스트
 npm run typecheck
 npm run lint
 npm run mcp         MCP 서버(stdio)
+npm run build       npm 패키지 (build/npm)
+npm run build:mcpb  Claude Desktop 번들 (build/vibemidi.mcpb)
 npm run cli -- ...  클라이언트 없이 시험 (CLAUDE.md 참고)
 ```
 

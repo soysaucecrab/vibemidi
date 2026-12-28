@@ -16,7 +16,8 @@
     "cli": "node --disable-warning=ExperimentalWarning packages/cli/src/main.ts",
     "mcp": "node --disable-warning=ExperimentalWarning packages/mcp/src/main.ts",
     "eval:fetch": "sh scripts/fetch-pop909-cl.sh",
-    "build": "node --disable-warning=ExperimentalWarning scripts/build.ts"
+    "build": "node --disable-warning=ExperimentalWarning scripts/build.ts",
+    "build:mcpb": "node --disable-warning=ExperimentalWarning scripts/build-mcpb.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
