@@ -69,6 +69,11 @@ export class StudioHost {
         return this.#server?.address?.port ?? null
     }
 
+    /** Raw tool call to openDAW through whichever link this process has. */
+    call(name: string, args: Readonly<Record<string, unknown>> = {}, options: CallOptions = {}) {
+        return this.#caller().call(name, args, options)
+    }
+
     #caller(): ToolCaller {
         return this.#server ?? this.#peer ?? { call: () => this.#unreachable() }
     }

@@ -9,3 +9,4 @@ coverage/
 score.json
 eval/data/
 eval/scratch/
+eval/blind/out/

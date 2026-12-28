@@ -26,6 +26,8 @@ export type SongSpec = {
     /** PPQN */
     readonly duration: number
     readonly tracks: readonly SongTrack[]
+    /** Timeline markers, song positions in PPQN */
+    readonly markers?: readonly { readonly position: number; readonly label: string }[]
 }
 
 /** Replaces the project open in the studio with a new one built from the spec. */
@@ -46,6 +48,7 @@ for (const track of SONG.tracks) {
             .addEvents(track.notes.map(n => ({position: n.start, duration: n.duration, pitch: n.pitch, velocity: n.velocity})))
     }
 }
+for (const marker of SONG.markers ?? []) {project.addMarker({position: marker.position, label: marker.label})}
 project.openInStudio()
 return {name: SONG.name, tracks: SONG.tracks.map(t => t.label)}`
 
@@ -58,14 +61,12 @@ export type RenderResult = {
 }
 
 /**
- * Read-only for the studio: renders the open project (its unapplied copy) up to `until` PPQN and returns a 16-bit
- * WAV as base64. Does not call openInStudio.
+ * Read-only for the studio: renders the open project and returns a 16-bit WAV as base64. Does not call openInStudio.
+ * openDAW's mixdown stops where the last note ends (findings, 2026-12-28), so callers pad to a common length.
  */
-export const renderWavScript = (until: number, sampleRate = 44100): StudioScript => script`
-const UNTIL = ${until}
+export const renderWavScript = (sampleRate = 44100): StudioScript => script`
 const RATE = ${sampleRate}
 const project = await openDAW.getProject()
-project.duration = UNTIL
 const audio = await project.mixdown({sampleRate: RATE})
 const channels = Math.min(2, audio.frames.length)
 const frames = audio.frames[0].length
@@ -87,3 +88,17 @@ for (let i = 0; i < frames; i++) {
 let binary = ""
 for (let i = 0; i < bytes.length; i += 0x8000) {binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))}
 return {sampleRate: RATE, channels, frames, wav: btoa(binary)}`
+
+/** Pads with silence or cuts a 16-bit PCM WAV (as renderWavScript makes) to exactly `seconds`. */
+export const fitWav = (wav: Uint8Array, seconds: number): Uint8Array => {
+    const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength)
+    const channels = view.getUint16(22, true), rate = view.getUint32(24, true)
+    const dataBytes = Math.round(seconds * rate) * channels * 2
+    const out = new Uint8Array(44 + dataBytes)
+    out.set(wav.subarray(0, 44))
+    out.set(wav.subarray(44, 44 + Math.min(dataBytes, wav.length - 44)), 44)
+    const outView = new DataView(out.buffer)
+    outView.setUint32(4, 36 + dataBytes, true)
+    outView.setUint32(40, dataBytes, true)
+    return out
+}
