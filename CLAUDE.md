@@ -26,13 +26,18 @@ reference/compose.py   성부 검사기와 구간별 작곡의 원형. 옮겨 �
 
 TypeScript strict, ESM, npm workspaces, Vitest, Electron. 새 의존성은 이유를 말하고 추가한다.
 
+- 빌드 없이 Node 24의 타입 지우기로 `.ts`를 바로 실행한다. 그래서 `erasableSyntaxOnly`를 켰다. `enum`, `namespace`, 생성자 매개변수 속성(`constructor(readonly x)`)을 쓰지 않는다. 상대 경로는 `.ts` 확장자까지 쓴다.
+- 워크스페이스 패키지는 `exports`로 `src/*.ts`를 직접 가리킨다.
+- TypeScript는 6.0.x로 고정했다. `typescript-eslint`가 6.1 미만만 지원한다.
+- 의존성: `ws`(Node에 WebSocket 서버가 없음), 개발용 `typescript`, `vitest`, `eslint`, `typescript-eslint`, `@eslint/js`, `@types/node`, `@types/ws`.
+
 처음 만들 때 아래 명령이 동작하게 구성하고, 바뀌면 이 목록을 고친다.
 
 ```
 npm test              전체 단위 테스트
 npm run typecheck
 npm run lint
-npm run cli -- <명령>
+npm run cli -- <명령>  context: get_context 출력, probe: 읽기 전용 스크립트로 트랙 목록
 npm run dev           데스크톱 앱 (M2부터)
 ```
 
