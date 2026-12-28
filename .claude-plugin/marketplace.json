@@ -1,0 +1,7 @@
+{
+  "name": "vibemidi",
+  "owner": { "name": "VibeMIDI" },
+  "plugins": [
+    { "name": "vibemidi", "source": "./", "description": "openDAW MCP tools and skill" }
+  ]
+}

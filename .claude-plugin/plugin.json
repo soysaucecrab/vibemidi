@@ -1,0 +1,13 @@
+{
+  "name": "vibemidi",
+  "version": "0.1.0",
+  "description": "Talk to openDAW: understand, edit, compose and fill music in the browser DAW through VibeMIDI's MCP tools and skill.",
+  "license": "AGPL-3.0-or-later",
+  "keywords": ["opendaw", "music", "midi", "daw", "composition"],
+  "mcpServers": {
+    "vibemidi": {
+      "command": "node",
+      "args": ["--disable-warning=ExperimentalWarning", "${CLAUDE_PLUGIN_ROOT}/packages/mcp/src/main.ts"]
+    }
+  }
+}

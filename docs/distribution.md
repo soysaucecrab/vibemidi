@@ -1,0 +1,27 @@
+# 배포 (M6)
+
+2026-12-29에 확인했다. 형식은 공식 문서를 따랐다. 출처: code.claude.com/docs/en/plugins/*, claude.com/docs/connectors/building/mcpb.md, nodejs.org/api/typescript.html.
+
+## 된 것
+
+- **Claude Code 플러그인**
+  - 저장소 자체가 플러그인이자 마켓플레이스다: `.claude-plugin/plugin.json`(MCP 서버 인라인 선언, `${CLAUDE_PLUGIN_ROOT}`)과 `.claude-plugin/marketplace.json`(`"source": "./"`).
+  - 스킬은 루트의 `skills/vibemidi`다.
+  - `claude plugin validate .`를 통과했다. 경고는 아이콘이 없다는 것뿐이다.
+  - `claude --plugin-dir <저장소>`로 세션에 올리자 서버가 연결됐고 도구 12개가 모두 보였다.
+- **README**: 명세 6.8이 요구하는 내용을 적었다. 곡 정보가 모델 회사로 전송된다는 점, 포트가 공식 릴레이와 겹친다는 점, openDAW와 관계없는 프로젝트라는 점이다.
+
+## 남은 것 (사용자 결정이 필요)
+
+1. **하나의 JS 파일로 묶기(번들).**
+   - Node는 `node_modules` 안의 `.ts`를 실행하지 않는다.
+   - 플러그인을 마켓플레이스로 설치하면 `npm install`이 돌지 않는다.
+   - `.mcpb`도 의존성을 따로 설치하지 않는다.
+   - 그래서 `packages/mcp/src/main.ts`를 의존성까지 포함한 JS 파일 하나(`dist/vibemidi-mcp.mjs`)로 묶어야 한다. 묶기 전까지 플러그인은 `npm install`을 마친 저장소 폴더에서만 동작한다.
+   - **제안:** 개발용 의존성으로 `esbuild`를 추가한다(약 10MB 내려받기).
+2. **npm 게시.** 패키지 이름(명세 11.1의 이름 확인 포함), npm 계정, `npx`로 실행할 이름을 정해야 한다. 게시는 공개 작업이라 사용자가 직접 하거나 허락한다.
+3. **Claude Desktop 번들(.mcpb).**
+   - `manifest.json`의 형식: `manifest_version`, `name`, `version`, `description`, `author`, `server.type: "node"`, `entry_point`, `mcp_config.args: ["${__dirname}/dist/vibemidi-mcp.mjs"]`.
+   - 묶는 도구는 `@anthropic-ai/mcpb`(`mcpb pack`)다.
+   - Claude Desktop에 Node가 함께 들어 있지만 버전은 문서에 없다. 그래서 타입 지우기에 기대지 않는 번들 JS가 필요하다(1번).
+4. **아이콘**: 플러그인 목록용 정사각형 PNG(512~2048px).

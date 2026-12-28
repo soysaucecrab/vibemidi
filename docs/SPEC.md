@@ -398,9 +398,9 @@ return { eq: eq.uuid, lane: lane.uuid }
   - **AMT(6.8)는 아직 붙이지 않았다.** Python 패키지와 모델 가중치를 내려받아야 해서 사용자 허락을 기다린다. 규칙 방식이 기본이고, AMT는 선택 기능으로 붙인다.
 
 ### M6. 배포
-- [ ] npm에 MCP 서버를 올리고 `npx`로 실행할 수 있다
-- [ ] 스킬과 서버 등록을 하나로 묶은 Claude Code 플러그인을 낸다 **[확인 필요: 플러그인 형식]**
-- [ ] Claude Desktop용 설치 방법을 낸다 (MCP 번들 등) **[확인 필요]**
+- [ ] npm에 MCP 서버를 올리고 `npx`로 실행할 수 있다 (번들과 게시는 사용자 결정 대기, `docs/distribution.md`)
+- [~] 스킬과 서버 등록을 하나로 묶은 Claude Code 플러그인을 낸다 (2026-12-29: 형식 확인. `.claude-plugin/plugin.json`과 `marketplace.json`을 만들었고 `claude plugin validate`를 통과했다. `--plugin-dir`로 올려 도구 12개를 확인했다. 의존성까지 묶은 번들이 생기기 전에는 `npm install`을 마친 폴더에서만 동작한다)
+- [ ] Claude Desktop용 설치 방법을 낸다 (형식은 `.mcpb` 번들로 확인했다. 번들 JS가 필요하다. 그전까지는 README의 `claude_desktop_config.json` 방법을 쓴다)
 
 **M3의 블라인드 비교가 이 프로젝트의 갈림길이다.** 같은 모델이 공식 릴레이로 직접 스크립트를 쓴 결과보다 낫지 않으면 기능을 늘리지 말고 분석과 도구를 고친다. (2026-12-29: 평가자 1명의 결과로 사용자가 진행을 결정했다. M3 기록 참고)
 
