@@ -16,6 +16,7 @@ import {
     checkBlueprint,
     checkSong,
     composeSection,
+    fillBars,
     revertEdit,
     shapeSound,
     transformNotes,
@@ -299,6 +300,37 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
             advice: result.advice,
             remarks: result.remarks,
             ...(result.written ? { listen: `Bars ${result.section.fromBar}-${result.section.toBar} in openDAW. One undo in openDAW removes this section.` } : {}),
+        })
+    }))
+
+    server.registerTool("fill_bars", {
+        title: "Fill bars",
+        description: "Fills whole bars of one track so they fit what is around them, and offers three candidates: 1 carries "
+            + "the bars before on, 2 pulls the bars after in, 3 writes a new line (or new voicings for a chord track) joining "
+            + "both sides. The harmony comes from the other tracks in those bars, or from the phrase before. Each call writes "
+            + "one candidate as one undo step; call again with another candidate to replace it so the user can listen in turn. "
+            + "Existing notes starting in those bars are replaced. The track needs notes within four bars of the gap.",
+        inputSchema: {
+            track: z.string().min(1).describe("Track label exactly as get_song shows it"),
+            from_bar: z.number().int().min(1),
+            to_bar: z.number().int().min(1),
+            candidate: z.number().int().min(1).max(3).optional().describe("Which candidate to write (default 1)"),
+        },
+        annotations: { destructiveHint: false },
+    }, async args => guarded(async () => {
+        if (args.to_bar < args.from_bar) {return failure("to_bar must not be before from_bar")}
+        const result = await fillBars(host.studio, {
+            track: args.track, fromBar: args.from_bar, toBar: args.to_bar, ...(args.candidate === undefined ? {} : { candidate: args.candidate }),
+        })
+        edits.set(result.edit.id, result.edit)
+        return text({
+            edit_id: result.edit.id,
+            written_candidate: result.written,
+            track: result.track, bars: `${result.fromBar}-${result.toBar}`,
+            key: result.key, harmony: result.harmony, harmony_from: result.harmonySource,
+            candidates: result.candidates,
+            listen: `Bars ${result.fromBar}-${result.toBar} of ${result.track}. Call fill_bars again with candidate 1, 2 or 3 to swap; one undo in openDAW removes it.`,
+            note: DATA_NOTE,
         })
     }))
 

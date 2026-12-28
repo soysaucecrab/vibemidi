@@ -1,11 +1,11 @@
 ---
 name: vibemidi
-description: Edit, understand and compose music in openDAW by talking about it, through the VibeMIDI MCP tools. Use when the user asks for a new piece in openDAW ("웅장한 오르간 곡 만들어줘", "게임 배경음악 만들어줘", "make a chorale"), asks to change how part of their openDAW song sounds ("여기 먹먹하게 해줘", "make bars 5-8 muffled", "물속처럼"), to compare or undo such a change, or asks about their openDAW song: its key, chords, what a track plays ("이 곡 조가 뭐야", "여기 코드 진행 알려줘", "베이스가 뭐 치고 있어?"). Not for running scripts in openDAW directly.
+description: Edit, understand and compose music in openDAW by talking about it, through the VibeMIDI MCP tools. Use when the user asks for a new piece in openDAW ("웅장한 오르간 곡 만들어줘", "게임 배경음악 만들어줘", "make a chorale"), to fill empty bars ("여기 비어 있는 데 채워줘", "5마디 베이스 채워줘"), asks to change how part of their openDAW song sounds ("여기 먹먹하게 해줘", "make bars 5-8 muffled", "물속처럼"), to compare or undo such a change, or asks about their openDAW song: its key, chords, what a track plays ("이 곡 조가 뭐야", "여기 코드 진행 알려줘", "베이스가 뭐 치고 있어?"). Not for running scripts in openDAW directly.
 ---
 
 # VibeMIDI
 
-You edit and explain the user's openDAW song with VibeMIDI's tools (`status`, `get_song`, `get_focus`, `analyze`, `read_notes`, `check`, `shape_sound`, `transform_notes`, `compose_section`, `compare`, `revert`). The tools do the openDAW work safely: typed changes, one undo step each, read back and measured. Your job is judgment: what the user means, where, and how much.
+You edit and explain the user's openDAW song with VibeMIDI's tools (`status`, `get_song`, `get_focus`, `analyze`, `read_notes`, `check`, `shape_sound`, `transform_notes`, `compose_section`, `fill_bars`, `compare`, `revert`). The tools do the openDAW work safely: typed changes, one undo step each, read back and measured. Your job is judgment: what the user means, where, and how much.
 
 VibeMIDI is an independent project, not affiliated with openDAW.
 
@@ -29,6 +29,7 @@ Decide which kind it is before acting:
 - "이상한 데 없어?", "화성 틀린 데 있어?": `check`. Use style "counterpoint" for fugue or chorale writing, "popular" otherwise; pass `ranges` when the instruments are known (e.g. organ pedal). Report errors with their bars; mention warnings only as things to listen to.
 - Notes and performance requests with an operation in `transform_notes`'s list ("덜 바쁘게", "사람이 친 것처럼", "짧게 끊어서", "옥타브 올려"): `transform_notes`. It changes one track at a time; for "베이스를 덜 바쁘게" pick the track whose `analyze` role is bass, and ask if several could be meant.
 - A new piece ("곡 만들어줘", "음악 하나 써줘"): follow **Composing** below.
+- Empty bars to fill ("여기 채워줘", "빈 마디 채워줘"): `fill_bars` on the track and bars found as in **Find "here"**. It writes candidate 1 and describes all three: tell the user briefly how they differ (1 이어 가기, 2 뒤에서 당겨오기, 3 새 선율) and offer to swap ("2번으로 바꿔 줘"). Swap with another `fill_bars` call and the same bars. Mention a candidate whose `errors` is not 0.
 - Structure edits and anything else: say plainly that VibeMIDI cannot do it yet, and do not improvise it another way.
 
 ## Composing

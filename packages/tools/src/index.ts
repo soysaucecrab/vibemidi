@@ -1,5 +1,6 @@
 export * from "./check.ts"
 export * from "./compose.ts"
+export * from "./fill.ts"
 export * from "./focus.ts"
 export * from "./notes.ts"
 export * from "./shape-sound.ts"

@@ -22,6 +22,7 @@ export type RegionEvents = {
     readonly duration: number
     readonly loopDuration: number
     readonly loopOffset: number
+    readonly label: string
     readonly events: readonly EventSnapshot[]
 }
 
@@ -61,7 +62,7 @@ const regions = []
 for (const track of unit.noteTracks) {
     for (const region of track.regions) {
         regions.push({uuid: region.uuid, position: region.position, duration: region.duration,
-            loopDuration: region.loopDuration, loopOffset: region.loopOffset, events: region.events.map(snapshotEvent)})
+            loopDuration: region.loopDuration, loopOffset: region.loopOffset, label: region.label ?? "", events: region.events.map(snapshotEvent)})
     }
 }
 const instrument = unit.instrument && typeof unit.instrument.key === "string" ? unit.instrument.key : null
