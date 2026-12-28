@@ -6,7 +6,7 @@ openDAW와 Claude 사이에 붙어, 말로 부탁하면 미디와 소리를 고�
 
 ## 지금 단계
 
-**M0 (사실 확인).** 단계가 끝나면 이 줄을 고친다. 완료 기준을 통과하기 전에 다음 단계 코드를 쓰지 않는다.
+**M1 ("여기 먹먹하게", 명령줄).** M0은 2026-12-28에 끝났다. 단계가 끝나면 이 줄을 고친다. 완료 기준을 통과하기 전에 다음 단계 코드를 쓰지 않는다.
 
 ## 구조
 
@@ -65,6 +65,8 @@ npm run mcp           MCP 서버를 stdio로 실행 (M2부터)
 - 열린 작업이 없을 때 다른 도구를 부르면 작업이 저절로 열린다. 열린 채로 `begin_task`를 부르면 제목만 바뀐다. 새 단계가 필요하면 `end_task`를 먼저 부른다.
 - 취소 뒤에는 `run_script`만 막히고, 다음 `begin_task`가 풀어 준다.
 - 자동화 값은 0~1. Revamp 주파수는 `ln(hz / 20) / ln(1000)`.
+- Revamp 로우/하이패스 `order` k는 12×(k+1) dB/oct이고, 차단 주파수에서 −3×(k+1)dB다. `Api.ts` 주석(6~24dB)은 틀렸다(실측).
+- 반복 구간이 꺼져 있어도 `loop.from`/`to`에는 값이 있다. `enabled`를 먼저 본다.
 - 파라미터당 자동화 트랙은 하나. 먼저 `valueTrack()`으로 찾는다.
 
 ## 일하는 방식
@@ -81,4 +83,4 @@ npm run mcp           MCP 서버를 stdio로 실행 (M2부터)
 1. ~~npm workspaces 뼈대와 `packages/studio-link`, `packages/cli`를 만든다.~~ (완료)
 2. ~~`studio-link`에 WebSocket 서버를 구현하고, 가짜 openDAW로 테스트한다.~~ (완료)
 3. ~~`npm run cli -- context`, `probe`를 만든다.~~ (완료. 실제 openDAW로는 아직 확인하지 않음)
-4. 사용자와 실제 openDAW로 M0 체크리스트를 확인하고 `docs/findings.md`에 적는다.
+4. ~~사용자와 실제 openDAW로 M0 체크리스트를 확인하고 `docs/findings.md`에 적는다.~~ (완료)
