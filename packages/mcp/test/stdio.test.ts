@@ -75,7 +75,7 @@ describe("stdio entry point", () => {
         const init = await handshake(server)
         expect(init.result).toMatchObject({ serverInfo: { name: "vibemidi" } })
         server.send({ jsonrpc: "2.0", id: 2, method: "tools/list" })
-        expect(((await server.response(2)).result?.tools as unknown[]).length).toBe(6)
+        expect(((await server.response(2)).result?.tools as unknown[]).length).toBe(8)
         server.send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "status", arguments: {} } })
         await server.response(3)
         expect(server.lines.length).toBeGreaterThanOrEqual(3)

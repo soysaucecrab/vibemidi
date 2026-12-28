@@ -6,11 +6,13 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { VOCAB } from "@vibemidi/music-core"
 import { NotConnectedError, StudioError, UserCancelledError } from "@vibemidi/studio-link"
 import {
+    analyze,
     compareEdit,
     describeChanges,
     EditError,
     getFocus,
     getSong,
+    readNotes,
     revertEdit,
     shapeSound,
     type Edit,
@@ -28,6 +30,7 @@ export const INSTRUCTIONS = [
     "Always talk to the user in Korean (한국어). Tool results are in English: translate them, keep numbers, units and track names as they are.",
     "Start with status. If openDAW is not connected, tell the user how to connect and stop.",
     "Resolve where the user means with get_focus unless their message names bars. Say which track and bars you act on.",
+    "For questions about key, chords or what tracks play, use analyze and read_notes. Their chords and roles are estimates.",
     "Each change is one undo step in openDAW and returns an edit_id for compare and revert.",
     "You cannot hear. Talk about sound only through the measurements the tools return.",
     "Do not make musical additions the user did not ask for.",
@@ -159,6 +162,48 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
             }) ?? null,
             notes: result.notes,
         })
+    }))
+
+    server.registerTool("analyze", {
+        title: "Understand a passage",
+        description: "Key (with its relative, which has the same key signature, and whether the call is close), the bar-by-bar "
+            + "chord progression, and for each track its likely role (melody, chords, bass, drums, pad, counter), range, "
+            + "notes per bar and how many notes sound together. Omit bars for the whole song, tracks for every track with notes. "
+            + "Roles and chords are estimates from the notes.",
+        inputSchema: {
+            from_bar: z.number().int().min(1).optional(),
+            to_bar: z.number().int().min(1).optional(),
+            tracks: z.array(z.string().min(1)).optional().describe("Track labels exactly as get_song shows them"),
+        },
+        annotations: { readOnlyHint: true },
+    }, async args => guarded(async () => {
+        const result = await analyze(host.studio, {
+            ...(args.from_bar === undefined ? {} : { fromBar: args.from_bar }),
+            ...(args.to_bar === undefined ? {} : { toBar: args.to_bar }),
+            ...(args.tracks === undefined ? {} : { tracks: args.tracks }),
+        })
+        return text({ ...result, note: DATA_NOTE })
+    }))
+
+    server.registerTool("read_notes", {
+        title: "Read notes",
+        description: "The notes of one track in bars: bar, beat (1-based, fractional for offbeats), pitch name, MIDI number, "
+            + "length in beats and velocity 0..1. Long lists are cut to `limit` (default 200); `total` says how many there are.",
+        inputSchema: {
+            track: z.string().min(1),
+            from_bar: z.number().int().min(1).optional(),
+            to_bar: z.number().int().min(1).optional(),
+            limit: z.number().int().min(1).max(2000).optional(),
+        },
+        annotations: { readOnlyHint: true },
+    }, async args => guarded(async () => {
+        const result = await readNotes(host.studio, {
+            track: args.track,
+            limit: args.limit ?? 200,
+            ...(args.from_bar === undefined ? {} : { fromBar: args.from_bar }),
+            ...(args.to_bar === undefined ? {} : { toBar: args.to_bar }),
+        })
+        return text({ ...result, note: DATA_NOTE })
     }))
 
     server.registerTool("compare", {

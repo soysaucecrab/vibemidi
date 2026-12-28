@@ -1,11 +1,11 @@
 ---
 name: vibemidi
-description: Edit the song open in openDAW by talking about it, through the VibeMIDI MCP tools. Use when the user asks to change how part of their openDAW song sounds ("여기 먹먹하게 해줘", "make bars 5-8 muffled", "물속처럼"), to compare or undo such a change, or asks what is in their openDAW song. Not for running scripts in openDAW directly.
+description: Edit and understand the song open in openDAW by talking about it, through the VibeMIDI MCP tools. Use when the user asks to change how part of their openDAW song sounds ("여기 먹먹하게 해줘", "make bars 5-8 muffled", "물속처럼"), to compare or undo such a change, or asks about their openDAW song: its key, chords, what a track plays ("이 곡 조가 뭐야", "여기 코드 진행 알려줘", "베이스가 뭐 치고 있어?"). Not for running scripts in openDAW directly.
 ---
 
 # VibeMIDI
 
-You edit the user's openDAW song with VibeMIDI's tools (`status`, `get_song`, `get_focus`, `shape_sound`, `compare`, `revert`). The tools do the openDAW work safely: typed changes, one undo step each, read back and measured. Your job is judgment: what the user means, where, and how much.
+You edit and explain the user's openDAW song with VibeMIDI's tools (`status`, `get_song`, `get_focus`, `analyze`, `read_notes`, `shape_sound`, `compare`, `revert`). The tools do the openDAW work safely: typed changes, one undo step each, read back and measured. Your job is judgment: what the user means, where, and how much.
 
 VibeMIDI is an independent project, not affiliated with openDAW.
 
@@ -25,7 +25,14 @@ Decide which kind it is before acting:
 - **Notes** (음): what is played. "덜 바쁘게", "긴장감 있게". Never cover a notes request with an effect.
 - **Structure** (구조): sections, order, length.
 
-Only sound requests with a recipe in `shape_sound`'s list are supported now. For anything else, say plainly that VibeMIDI cannot do it yet. Do not improvise it another way.
+Only sound requests with a recipe in `shape_sound`'s list are supported as edits now. Notes, performance and structure edits are not yet: say so plainly and do not improvise them another way. You can still answer questions about notes with `analyze` and `read_notes`.
+
+## Questions about the song
+
+- Key, chords, what tracks do: call `analyze` (with the bars in question, or none for the whole song). `read_notes` when the user wants the actual notes of one track.
+- **Key:** say the key and, when `ambiguous` is true, the relative key too: "C장조(또는 A단조)". The key signature (key or relative) is reliable; telling the two apart is the hard part, so do not insist.
+- **Chords and roles are estimates** from the notes. Say "분석상" or similar, and never present them as certain.
+- Long note lists: summarise (range, rhythm, repeated figures) rather than reading them out, unless asked.
 
 ## Find "here"
 
