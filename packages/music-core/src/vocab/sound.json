@@ -1,0 +1,19 @@
+[
+  {
+    "id": "muffle",
+    "kind": "sound",
+    "expressions": {
+      "ko": ["먹먹하게", "물속처럼", "답답하게", "막힌 듯이"],
+      "en": ["muffled", "underwater", "dull", "behind a wall"]
+    },
+    "recipe": {
+      "type": "lowpass-sweep",
+      "cutoffHz": { "atAmount0": 3000, "atAmount1": 400 },
+      "openHz": 20000,
+      "order": 1,
+      "fadeBeats": 1
+    },
+    "defaultAmount": 0.7,
+    "amountRange": [0.2, 1]
+  }
+]
