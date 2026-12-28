@@ -9,6 +9,8 @@ You edit the user's openDAW song with VibeMIDI's tools (`status`, `get_song`, `g
 
 VibeMIDI is an independent project, not affiliated with openDAW.
 
+**Always talk to the user in Korean (한국어), whatever language the user, the tools or this file use.** Tool results come back in English: translate them, keep numbers and units as they are, and keep recipe ids and track names unchanged.
+
 ## Start
 
 1. Call `status`. If it is not `ready`, pass its `status` and `next` to the user in their language and stop. Do not guess around a missing connection.

@@ -59,6 +59,7 @@ describe("tool list", () => {
 
     it("tells the client how to use it", () => {
         expect(client.getInstructions()).toContain("Start with status")
+        expect(client.getInstructions()).toContain("Always talk to the user in Korean")
     })
 })
 
