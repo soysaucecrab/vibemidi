@@ -377,20 +377,51 @@
     "recipe": {
       "type": "automation",
       "fadeBeats": 0.25,
+      "switch": true,
       "devices": [
         {
           "key": "Revamp",
           "props": {
             "highPass": {
               "enabled": true,
-              "frequency": 20,
+              "frequency": 450,
               "order": 1
             },
             "lowPass": {
               "enabled": true,
-              "frequency": 20000,
+              "frequency": 3200,
               "order": 1
+            },
+            "midBell": {
+              "enabled": true,
+              "frequency": 1400,
+              "gain": 6
             }
+          }
+        },
+        {
+          "key": "Waveshaper",
+          "props": {
+            "equation": "tanh",
+            "inputGain": 8,
+            "outputGain": -6,
+            "mix": 0.6
+          }
+        },
+        {
+          "key": "Crusher",
+          "props": {
+            "bits": 10,
+            "crush": 0.08,
+            "boost": 0,
+            "mix": 0.3
+          }
+        },
+        {
+          "key": "StereoTool",
+          "props": {
+            "stereo": -1,
+            "volume": 4
           }
         }
       ],
@@ -398,18 +429,26 @@
         {
           "device": 0,
           "parameter": "highPass.frequency",
-          "rest": 20,
-          "atAmount0": 250,
-          "atAmount1": 800,
+          "rest": 450,
+          "atAmount0": 300,
+          "atAmount1": 700,
           "scale": "log"
         },
         {
           "device": 0,
           "parameter": "lowPass.frequency",
-          "rest": 20000,
-          "atAmount0": 6000,
-          "atAmount1": 2500,
+          "rest": 3200,
+          "atAmount0": 4500,
+          "atAmount1": 2400,
           "scale": "log"
+        },
+        {
+          "device": 2,
+          "parameter": "mix",
+          "rest": 0.3,
+          "atAmount0": 0.15,
+          "atAmount1": 0.45,
+          "scale": "linear"
         }
       ],
       "expect": [
@@ -565,26 +604,44 @@
     "recipe": {
       "type": "automation",
       "fadeBeats": 0.25,
+      "switch": true,
       "devices": [
         {
           "key": "Revamp",
           "props": {
+            "highPass": {
+              "enabled": true,
+              "frequency": 160,
+              "order": 0
+            },
             "highShelf": {
               "enabled": true,
               "frequency": 3000,
-              "gain": 0
+              "gain": -8
+            },
+            "lowPass": {
+              "enabled": true,
+              "frequency": 9000,
+              "order": 0
             }
           }
         },
         {
           "key": "Reverb",
           "props": {
-            "decay": 0.7,
-            "preDelay": 0.03,
+            "decay": 0.78,
+            "preDelay": 0.04,
             "damp": 0.6,
             "filter": 0,
-            "dry": 0,
-            "wet": -72
+            "dry": -6,
+            "wet": -10
+          }
+        },
+        {
+          "key": "StereoTool",
+          "props": {
+            "stereo": -0.35,
+            "volume": -2
           }
         }
       ],
@@ -592,25 +649,25 @@
         {
           "device": 0,
           "parameter": "highShelf.gain",
-          "rest": 0,
-          "atAmount0": -3,
-          "atAmount1": -10,
+          "rest": -8,
+          "atAmount0": -5,
+          "atAmount1": -14,
           "scale": "linear"
         },
         {
           "device": 1,
           "parameter": "dry",
-          "rest": 0,
+          "rest": -6,
           "atAmount0": -3,
-          "atAmount1": -12,
+          "atAmount1": -14,
           "scale": "linear"
         },
         {
           "device": 1,
           "parameter": "wet",
-          "rest": -72,
-          "atAmount0": -20,
-          "atAmount1": -8,
+          "rest": -10,
+          "atAmount0": -16,
+          "atAmount1": -6,
           "scale": "linear"
         }
       ],
@@ -622,7 +679,7 @@
         }
       ]
     },
-    "defaultAmount": 0.5,
+    "defaultAmount": 0.6,
     "amountRange": [
       0,
       1

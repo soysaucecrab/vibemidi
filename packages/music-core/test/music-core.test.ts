@@ -118,6 +118,18 @@ describe("curve", () => {
         }
     })
 
+    it("makes a step with fade 0, resting at both region ends", () => {
+        const step = splice([], { from: 3840, to: 7680, value: 1, fade: 0, rest: 0 })
+        expect(step).toEqual([
+            { position: 3840, value: 0 }, { position: 3840, value: 1 },
+            { position: 7680, value: 1 }, { position: 7680, value: 0 },
+        ])
+        expect(segments(simplify(step), 0)).toEqual([step])
+        // adjacent steps join without dropping to rest between them
+        const joined = simplify(splice(step, { from: 7680, to: 11520, value: 1, fade: 0, rest: 0 }))
+        expect(joined.filter(p => p.position > 3840 && p.position < 11520).every(p => p.value === 1)).toBe(true)
+    })
+
     it("keeps separate stretches separate", () => {
         const a = splice([], { from: 3840, to: 7680, value: 0.5, fade, rest: REST })
         const b = splice(a, { from: 38400, to: 42240, value: 0.5, fade, rest: REST })
@@ -173,13 +185,20 @@ describe("vocab", () => {
     })
 
     it("moves away from rest at every amount, in one direction", () => {
-        for (const entry of VOCAB) {
+        // a switch recipe's lanes are only heard inside the range, so they have no rest to move away from
+        for (const entry of VOCAB.filter(e => e.recipe.switch !== true)) {
             for (const move of entry.recipe.moves) {
                 const a = moveValue(move, 0) - move.rest
                 const b = moveValue(move, 1) - move.rest
                 expect(Math.sign(a), `${entry.id} ${move.parameter}`).toBe(Math.sign(b))
                 expect(Math.abs(b), `${entry.id} ${move.parameter}`).toBeGreaterThan(Math.abs(a))
             }
+        }
+    })
+
+    it("changes switch recipes with the amount", () => {
+        for (const entry of VOCAB.filter(e => e.recipe.switch === true)) {
+            for (const move of entry.recipe.moves) {expect(move.atAmount0, `${entry.id} ${move.parameter}`).not.toBe(move.atAmount1)}
         }
     })
 

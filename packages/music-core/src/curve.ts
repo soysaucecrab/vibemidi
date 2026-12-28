@@ -46,11 +46,18 @@ export const splice = (old: Curve, spec: SpliceSpec): Curve => {
     if (to <= from) {throw new RangeError("splice needs to > from")}
     const fade = Math.min(spec.fade, (to - from) / 4)
     // What the old curve does just outside the range, looking past a ramp it may have there
-    const left = valueAt(old, from - fade) ?? rest
-    const right = valueAt(old, to + fade) ?? rest
+    // a step has two points at one position, so look just outside it
+    const left = valueAt(old, from - Math.max(fade, 1)) ?? rest
+    const right = valueAt(old, to + Math.max(fade, 1)) ?? rest
     const inner: Point[] = []
-    if (from > min && fade > 0) {inner.push({ position: from, value: left }, { position: from + fade, value })} else {inner.push({ position: from, value })}
-    if (fade > 0) {inner.push({ position: to - fade, value }, { position: to, value: right })} else {inner.push({ position: to, value: right })}
+    // fade 0 is a step (for switches such as mute): two points at each edge, so the region still rests at both ends
+    if (fade > 0) {
+        if (from > min) {inner.push({ position: from, value: left }, { position: from + fade, value })} else {inner.push({ position: from, value })}
+        inner.push({ position: to - fade, value }, { position: to, value: right })
+    } else {
+        if (from > min) {inner.push({ position: from, value: left })}
+        inner.push({ position: from, value }, { position: to, value }, { position: to, value: right })
+    }
     const before = old.filter(p => p.position < from)
     const after = old.filter(p => p.position > to)
     return [...before, ...inner, ...after]

@@ -43,6 +43,12 @@ export type AutomationRecipe = {
     readonly devices: readonly DeviceSpec[]
     readonly moves: readonly Move[]
     readonly expect: readonly Expectation[]
+    /**
+     * The devices sit in the effect entry of a Composite next to a clean entry, and mute automation switches between
+     * them at the range: outside it the sound is untouched, sample for sample. Devices may then have no move (a fixed
+     * stage such as a waveshaper), since they are only heard inside the range.
+     */
+    readonly switch?: boolean
 }
 
 export type Recipe = AutomationRecipe
@@ -106,6 +112,8 @@ const parseExpectation = (value: unknown, where: string): Expectation => {
 const parseRecipe = (value: unknown, where: string): Recipe => {
     if (!isRecord(value) || value.type !== "automation") {throw new TypeError(`${where}: unknown recipe type`)}
     const { fadeBeats, devices, moves, expect } = value
+    if (value.switch !== undefined && typeof value.switch !== "boolean") {throw new TypeError(`${where}: switch must be true or false`)}
+    const switched = value.switch === true
     if (typeof fadeBeats !== "number" || fadeBeats < 0) {throw new TypeError(`${where}: fadeBeats must be 0 or more`)}
     if (!Array.isArray(devices) || devices.length === 0) {throw new TypeError(`${where}: recipe needs devices`)}
     if (!Array.isArray(moves) || moves.length === 0) {throw new TypeError(`${where}: recipe needs moves`)}
@@ -114,7 +122,7 @@ const parseRecipe = (value: unknown, where: string): Recipe => {
     const lanes = new Set(parsedMoves.map(move => `${move.device}:${move.parameter}`))
     if (lanes.size !== parsedMoves.length) {throw new TypeError(`${where}: two moves on the same parameter`)}
     parsedDevices.forEach((_, i) => {
-        if (!parsedMoves.some(move => move.device === i)) {throw new TypeError(`${where}: device ${i} has no move`)}
+        if (!switched && !parsedMoves.some(move => move.device === i)) {throw new TypeError(`${where}: device ${i} has no move`)}
     })
     return {
         type: "automation",
@@ -122,6 +130,7 @@ const parseRecipe = (value: unknown, where: string): Recipe => {
         devices: parsedDevices,
         moves: parsedMoves,
         expect: Array.isArray(expect) ? expect.map((e, i) => parseExpectation(e, `${where} expect ${i}`)) : [],
+        ...(switched ? { switch: true } : {}),
     }
 }
 

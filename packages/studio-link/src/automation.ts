@@ -27,7 +27,16 @@ export type EffectState = {
     readonly enabled: boolean
 }
 
-export type DeviceRef = { readonly key: string; readonly label: string }
+/**
+ * A device by key and label on the unit; or inside a Composite (`within`: the Composite's label and entry index); or a
+ * Composite entry itself (key "Entry", the Composite's label and `entry`), whose `mute` can be automated.
+ */
+export type DeviceRef = {
+    readonly key: string
+    readonly label: string
+    readonly within?: { readonly label: string; readonly entry: number }
+    readonly entry?: number
+}
 export type LaneRef = { readonly device: number; readonly parameter: string }
 
 export type AutomationState = {
@@ -88,13 +97,26 @@ const base = {
 }
 if (units.length !== 1) {return base}
 const unit = units[0]
-const found = P.devices.map(ref => unit.audioEffects.filter(effect => effect.key === ref.key && effect.label === ref.label))
+const composites = label => unit.audioEffects.filter(effect => effect.key === "Composite" && effect.label === label)
+const find = ref => {
+    if (ref.key === "Entry") {
+        const list = composites(ref.label)
+        return list.length === 1 && list[0].entries[ref.entry] ? [list[0].entries[ref.entry]] : []
+    }
+    if (ref.within) {
+        const list = composites(ref.within.label)
+        const entry = list.length === 1 ? list[0].entries[ref.within.entry] : undefined
+        return entry ? entry.audioEffects.filter(effect => effect.key === ref.key && effect.label === ref.label) : []
+    }
+    return unit.audioEffects.filter(effect => effect.key === ref.key && effect.label === ref.label)
+}
+const found = P.devices.map(find)
 return {
     ...base,
     unit: {uuid: unit.uuid, kind: unit.kind},
-    devices: found.map(list => ({
+    devices: found.map((list, i) => ({
         count: list.length,
-        state: list.length === 1 ? {uuid: list[0].uuid, key: list[0].key, label: list[0].label, enabled: list[0].enabled} : null
+        state: list.length === 1 ? {uuid: list[0].uuid, key: P.devices[i].key, label: P.devices[i].label, enabled: list[0].enabled ?? true} : null
     })),
     lanes: P.lanes.map(lane => {
         const list = found[lane.device]
@@ -280,6 +302,12 @@ export type ApplyDevice = {
     readonly key: string
     /** Initial values when created (label included) */
     readonly props: Readonly<Record<string, unknown>>
+    /** A Composite is created with this many entries, all unmuted (an entry created muted never comes back) */
+    readonly entries?: number
+    /** Created inside entry `entry` of the Composite at index `device` in this list */
+    readonly within?: { readonly device: number; readonly entry: number }
+    /** Not a device: entry `index` of the Composite at index `device` */
+    readonly entryOf?: { readonly device: number; readonly index: number }
 }
 
 export type ApplyLane = {
@@ -358,9 +386,15 @@ if (P.measure) {
     beforeAudio = await render()
     before = P.measure.segments.map(s => measureAudio(beforeAudio, s.from, s.to))
 }
-const devices = P.devices.map((device, i) => existing[i] === null
-    ? {effect: unit.addAudioEffect(device.key, device.props), created: true}
-    : {effect: existing[i], created: false})
+const devices = []
+P.devices.forEach((device, i) => {
+    if (existing[i] !== null) {devices.push({effect: existing[i], created: false}); return}
+    if (device.entryOf) {devices.push({effect: devices[device.entryOf.device].effect.entries[device.entryOf.index], created: false}); return}
+    const host = device.within ? devices[device.within.device].effect.entries[device.within.entry] : unit
+    const effect = host.addAudioEffect(device.key, device.props)
+    for (let e = 0; e < (device.entries ?? 0); e++) {effect.addEntry({mute: false})}
+    devices.push({effect, created: true})
+})
 for (const region of doomed) {region.remove()}
 const lanes = P.lanes.map((lane, i) => {
     const effect = devices[lane.device].effect
@@ -433,6 +467,7 @@ export const revertAutomationScript = (params: RevertAutomationParams): StudioSc
 const P = ${params}
 ${SNAPSHOT}
 const project = await openDAW.getProject()
+const unit0 = effect => project.audioUnits.find(u => u.audioEffects.some(e => e.key === "Composite" && e.entries.some(entry => entry.audioEffects.some(x => x.uuid === effect.uuid))))
 const plans = []
 for (const lane of P.lanes) {
     const track = project.findByUuid(lane.trackUuid)
@@ -462,9 +497,16 @@ const lanes = plans.map(({lane, track, doomed}) => {
     return {removed, restored, removedTrack}
 })
 const removedDevices = []
+// a Composite counts as used while any lane targets it, one of its entries, or a device inside them
+const inside = effect => effect.key === "Composite"
+    ? [effect.uuid, ...effect.entries.flatMap(entry => [entry.uuid, ...entry.audioEffects.map(e => e.uuid)])]
+    : [effect.uuid]
 for (const uuid of P.removeDevices) {
     const effect = project.findByUuid(uuid)
-    if (effect && !effect.audioUnit.valueTracks.some(lane => lane.target && lane.target.uuid === effect.uuid)) {
+    if (!effect || typeof effect.remove !== "function") {continue}
+    const owner = effect.audioUnit ?? unit0(effect)
+    const ids = inside(effect)
+    if (owner && !owner.valueTracks.some(lane => lane.target && ids.includes(lane.target.uuid))) {
         effect.remove()
         removedDevices.push(uuid)
     }

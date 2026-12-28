@@ -38,8 +38,8 @@ const state = (entry: VocabEntry, lanes: readonly (readonly RegionSnapshot[])[] 
     unitCount: 1,
     labels: ["Lead"],
     unit: { uuid: "u", kind: "instrument" },
-    devices: entry.recipe.devices.map(() => ({ count: 0, state: null })),
-    lanes: entry.recipe.moves.map((_, i) => ({ trackUuid: lanes[i] ? `t${i}` : null, regions: lanes[i] ?? [] })),
+    devices: recipeRefs(entry).devices.map(() => ({ count: 0, state: null })),
+    lanes: recipeRefs(entry).lanes.map((_, i) => ({ trackUuid: lanes[i] ? `t${i}` : null, regions: lanes[i] ?? [] })),
 })
 
 const asExisting = (plan: ReturnType<typeof planRecipe>) =>
@@ -51,8 +51,10 @@ describe("vocabulary against openDAW's parameters", () => {
             const key = entry.recipe.devices[move.device]!.key
             const spec = parameterSpec(key, move.parameter)
             expect(spec, `${key} ${move.parameter}`).not.toBeNull()
-            expect(spec!.neutral, `${key} ${move.parameter} needs a neutral value`).toBeDefined()
-            expect(move.rest).toBe(spec!.neutral)
+            if (entry.recipe.switch !== true) {
+                expect(spec!.neutral, `${key} ${move.parameter} needs a neutral value`).toBeDefined()
+                expect(move.rest).toBe(spec!.neutral)
+            }
             for (const amount of [0, 1]) {
                 const x = toAutomation(spec!.mapping, amount === 0 ? move.atAmount0 : move.atAmount1)
                 expect(x, `${entry.id} ${move.parameter} stays inside the parameter's range`).toBeGreaterThanOrEqual(0)
@@ -72,9 +74,19 @@ describe("vocabulary against openDAW's parameters", () => {
 
     it("labels devices per recipe", () => {
         expect(deviceLabels(MUFFLE)).toEqual(["VibeMIDI Muffle"])
-        expect(deviceLabels(DISTANT)).toEqual(["VibeMIDI Distant (Revamp)", "VibeMIDI Distant (Reverb)"])
+        // a switch recipe: a Composite, its clean and effect entries, the devices inside the effect entry
+        const within = { label: "VibeMIDI Distant", entry: 1 }
+        expect(recipeRefs(DISTANT).devices).toEqual([
+            { key: "Composite", label: "VibeMIDI Distant" },
+            { key: "Entry", label: "VibeMIDI Distant", entry: 0 },
+            { key: "Entry", label: "VibeMIDI Distant", entry: 1 },
+            { key: "Revamp", label: "VibeMIDI Distant (Revamp)", within },
+            { key: "Reverb", label: "VibeMIDI Distant (Reverb)", within },
+            { key: "StereoTool", label: "VibeMIDI Distant (StereoTool)", within },
+        ])
         expect(recipeRefs(DISTANT).lanes).toEqual([
-            { device: 0, parameter: "highShelf.gain" }, { device: 1, parameter: "dry" }, { device: 1, parameter: "wet" },
+            { device: 1, parameter: "mute" }, { device: 2, parameter: "mute" },
+            { device: 3, parameter: "highShelf.gain" }, { device: 4, parameter: "dry" }, { device: 4, parameter: "wet" },
         ])
     })
 })
@@ -97,14 +109,17 @@ describe("planRecipe", () => {
         expect(plan.changes[0]).toMatchObject({ device: "Revamp", parameter: "lowPass.frequency", unit: "Hz", rest: 20000 })
     })
 
-    it("plans every move of a multi-device recipe", () => {
+    it("plans a switch recipe: mute steps exactly at the bars, then the effect's own moves", () => {
         const plan = planRecipe(state(DISTANT), DISTANT, request)
-        expect(plan.lanes.map(l => l.add.length)).toEqual([1, 1, 1])
-        const wet = plan.changes[2]!
-        expect(wet).toMatchObject({ device: "Reverb", parameter: "wet", unit: "dB", rest: -72 })
-        expect(wet.value).toBeCloseTo(-11.6, 1)
-        // the wet lane rests at "off" (automation 0)
-        expect(plan.lanes[2]!.add[0]!.events[0]!.value).toBe(0)
+        expect(plan.lanes.map(l => l.add.length)).toEqual([1, 1, 1, 1, 1])
+        const [clean, effect] = plan.lanes.map(l => l.add[0]!)
+        expect(clean!.position).toBe(4 * BAR)
+        expect(clean!.events.map(e => [e.position, e.value])).toEqual([[0, 0], [0, 1], [4 * BAR, 1], [4 * BAR, 0]])
+        expect(effect!.events.map(e => [e.position, e.value])).toEqual([[0, 1], [0, 0], [4 * BAR, 0], [4 * BAR, 1]])
+        // the mute steps are not reported as changes; the effect's are
+        expect(plan.changes.map(c => c.parameter)).toEqual(["highShelf.gain", "dry", "wet"])
+        expect(plan.changes[2]).toMatchObject({ device: "Reverb", parameter: "wet", unit: "dB", rest: -10 })
+        expect(plan.changes[2]!.value).toBeCloseTo(-9, 1)
     })
 
     it("replaces its own regions when asked again", () => {
@@ -141,7 +156,7 @@ describe("planRecipe", () => {
 
     it("describes changes in units", () => {
         const plan = planRecipe(state(DISTANT), DISTANT, { ...request, amount: 1 })
-        expect(describeChanges(plan.changes)).toBe("Revamp highShelf.gain 0 dB -> -10 dB; Reverb dry 0 dB -> -12 dB; Reverb wet -72 dB -> -8 dB")
+        expect(describeChanges(plan.changes)).toBe("Revamp highShelf.gain -8 dB -> -14 dB; Reverb dry -6 dB -> -14 dB; Reverb wet -10 dB -> -6 dB")
     })
 })
 
@@ -246,11 +261,21 @@ describe("shapeSound against a fake openDAW", () => {
     it("applies a multi-device recipe as one step and reverts all of it", async () => {
         await connect(song())
         const result = await shapeSound(studio, { ...muffle, recipe: "distant" })
-        expect(lead().effects.map(e => e.label)).toEqual(["VibeMIDI Distant (Revamp)", "VibeMIDI Distant (Reverb)"])
-        expect(lead().valueTracks.map(t => t.parameter)).toEqual(["highShelf.gain", "dry", "wet"])
+        // one Composite: a clean entry and an effect entry, both created unmuted (a muted entry never comes back)
+        expect(lead().effects.map(e => e.label)).toEqual(["VibeMIDI Distant"])
+        const entries = lead().effects[0]!.entries!
+        expect(entries.map(e => e.mute)).toEqual([false, false])
+        expect(entries[0]!.effects).toEqual([])
+        expect(entries[1]!.effects.map(e => e.label)).toEqual(["VibeMIDI Distant (Revamp)", "VibeMIDI Distant (Reverb)", "VibeMIDI Distant (StereoTool)"])
+        expect(lead().valueTracks.map(t => t.parameter)).toEqual(["mute", "mute", "highShelf.gain", "dry", "wet"])
+        expect(result.edit.targets?.deviceUuids).toEqual([lead().effects[0]!.uuid])
         expect(project.applied).toBe(1)
+        // a second range reuses the same Composite and lanes
+        await shapeSound(studio, { ...muffle, recipe: "distant", fromBar: 11, toBar: 12 })
+        expect(lead().effects).toHaveLength(1)
+        expect(lead().valueTracks[0]!.regions).toHaveLength(2)
         await revertEdit(studio, result.edit)
-        expect(lead()).toMatchObject({ effects: [], valueTracks: [] })
+        expect(lead().valueTracks[0]!.regions).toHaveLength(1)
     })
 
     it("rewrites instead of stacking when run twice", async () => {
