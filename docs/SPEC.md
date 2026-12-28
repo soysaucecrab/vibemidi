@@ -332,12 +332,12 @@ return { eq: eq.uuid, lane: lane.uuid }
 이 스크립트가 쓰는 이름(`findAudioUnit`, `addAudioEffect`, `addValueTrack`, `valueTrack`, `openInStudio`)은 `Api.ts`에 있다. 다만 이대로는 두 번째 실행 때 `addAudioEffect`가 Revamp를 하나 더 만든다. 실제 템플릿은 라벨로 기존 장치를 찾고 `unit.valueTrack(eq, "lowPass.frequency")`로 기존 트랙을 찾은 뒤에 만든다.
 
 ### M2. MCP 서버와 스킬
-- [ ] Claude Code에 서버를 등록하면 `status`가 연결 상태와 연결 방법을 돌려준다
-- [ ] 스킬을 켜고 "여기 먹먹하게 해줘"라고 하면 M1과 같은 결과가 나온다
-- [ ] `compare`와 `revert`가 동작한다
-- [ ] 포트를 이미 누가 쓰고 있으면 서버가 죽지 않고 이유와 해결 방법을 알린다
-- [ ] stdout에 JSON-RPC 말고는 아무것도 쓰지 않는다
-- [ ] 표현 사전 10개가 테스트를 통과한다
+- [x] Claude Code에 서버를 등록하면 `status`가 연결 상태와 연결 방법을 돌려준다 (2026-12-28, `--mcp-config`로 실측)
+- [x] 스킬을 켜고 "여기 먹먹하게 해줘"라고 하면 M1과 같은 결과가 나온다 (2026-12-28. 반복 구간 5~8마디를 찾고 트랙을 물은 뒤 적용, 측정값만 보고)
+- [x] `compare`와 `revert`가 동작한다 (2026-12-28 실측)
+- [x] 포트를 이미 누가 쓰고 있으면 서버가 죽지 않고 이유와 해결 방법을 알린다 (자식 프로세스 테스트)
+- [x] stdout에 JSON-RPC 말고는 아무것도 쓰지 않는다 (자식 프로세스 테스트)
+- [ ] 표현 사전 10개가 테스트를 통과한다 (지금 1개: muffle)
 - [ ] Claude Desktop에서도 같은 요청이 동작한다 **[확인 필요: 등록 방법]**
 
 ### M3. 곡 이해와 노트 수정
@@ -391,6 +391,6 @@ return { eq: eq.uuid, lane: lane.uuid }
 ## 11. 아직 정하지 않은 것
 
 1. 이름과 상표: "바이브미디 / VibeMIDI"를 이미 쓰는 곳이 있는지 확인
-2. MCP 서버를 직접 구현할지 공식 SDK(`@modelcontextprotocol/sdk`)를 쓸지. 제안: SDK. 프로토콜 버전 맞추기와 알림을 직접 관리하지 않기 위해서다. M2 시작 때 정한다
+2. ~~MCP 서버를 직접 구현할지 공식 SDK를 쓸지~~ → **SDK로 정함(2026-12-28).** 버전 협상, 취소, 인자 검사를 SDK가 맡는다. 대가로 HTTP 전송용 의존성(express, hono 등)이 함께 설치된다. 무거워지면 `packages/mcp`만 직접 구현으로 바꾼다
 3. 수정 기록을 서버가 다시 떠도 남길지 (4.1)
 4. 도구 설명과 결과 문구의 언어 (제안: 영어. 답은 모델이 사용자 언어로 한다)

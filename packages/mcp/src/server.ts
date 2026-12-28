@@ -51,11 +51,23 @@ const failure = (message: string, extra?: unknown): CallToolResult => ({
 
 export type EditStore = Map<string, Edit>
 
-export const createMcpServer = (host: StudioHost, edits: EditStore = new Map()): McpServer => {
+export type McpServerOptions = {
+    readonly edits?: EditStore
+    /** How long a studio tool waits for openDAW to (re)connect before giving up. Default 5 s */
+    readonly reconnectWaitMs?: number
+}
+
+export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}): McpServer => {
+    const edits = options.edits ?? new Map<string, Edit>()
+    const reconnectWaitMs = options.reconnectWaitMs ?? 5000
     const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: INSTRUCTIONS })
 
     /** Runs a tool body only when openDAW is ready, and turns known failures into readable tool errors. */
     const guarded = async (work: () => Promise<CallToolResult>): Promise<CallToolResult> => {
+        // A freshly started server has not been found yet: openDAW retries every 2 s, so give it a moment.
+        if (host.state.kind === "listening" && host.server.studio === null) {
+            await host.server.waitForStudio({ timeoutMs: reconnectWaitMs }).catch(() => undefined)
+        }
         const connection = describeConnection(host)
         if (!connection.ready) {return failure([connection.status, connection.next].filter(Boolean).join(" "))}
         try {

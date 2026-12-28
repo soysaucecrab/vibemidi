@@ -30,7 +30,7 @@ beforeEach(async () => {
     host = new StudioHost({ port: 0, callTimeoutMs: 5000 })
     await host.start()
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
-    await createMcpServer(host).connect(serverSide)
+    await createMcpServer(host, { reconnectWaitMs: 100 }).connect(serverSide)
     client = new Client({ name: "test", version: "0" })
     await client.connect(clientSide)
     fake = null
@@ -82,6 +82,15 @@ describe("status", () => {
 })
 
 describe("editing through MCP", () => {
+    it("waits briefly for openDAW to reconnect instead of failing at once", async () => {
+        project.addUnit("Lead")
+        const pending = call("get_song")
+        await connectStudio()
+        const result = await pending
+        expect(result.isError).toBe(false)
+        expect(result.json).toMatchObject({ units: [{ label: "Lead" }] })
+    })
+
     it("refuses studio tools until openDAW connects", async () => {
         const result = await call("get_song")
         expect(result.isError).toBe(true)
@@ -150,7 +159,7 @@ describe("busy port", () => {
         await busy.start()
         expect(busy.state.kind).toBe("port-busy")
         const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
-        await createMcpServer(busy).connect(serverSide)
+        await createMcpServer(busy, { reconnectWaitMs: 50 }).connect(serverSide)
         const other = new Client({ name: "test", version: "0" })
         await other.connect(clientSide)
         const result = await other.callTool({ name: "status", arguments: {} }) as ToolText

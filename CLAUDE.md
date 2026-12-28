@@ -41,8 +41,14 @@ npm run typecheck
 npm run lint
 npm run cli -- <명령>  context, probe(읽기), muffle --track --from --to [--amount] [--no-measure], demo(빈 프로젝트에 Lead),
                       revamp-order, automation-test, drop-test(실험)
-npm run mcp           MCP 서버를 stdio로 실행 (M2부터)
+npm run mcp           MCP 서버를 stdio로 실행 (VIBEMIDI_PORT로 포트 변경)
 ```
+
+## 로컬에서 Claude에 붙이기
+
+- MCP 서버: `claude mcp add vibemidi -- node --disable-warning=ExperimentalWarning <저장소>/packages/mcp/src/main.ts` (사용자 설정을 바꾸므로 사용자가 직접 하거나 허락을 받는다). 시험만 할 때는 `--mcp-config <파일> --strict-mcp-config`로 설정을 건드리지 않는다.
+- 스킬: `skills/vibemidi`. 시험할 때는 작업 폴더의 `.claude/skills/vibemidi`로 링크한다.
+- 공식 openDAW 릴레이와 같은 포트(8790)라 동시에 쓸 수 없다.
 
 ## 반드시 지킬 것
 
