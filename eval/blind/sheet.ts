@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 import { BARS, MARKERS, SONGS, TASKS } from "./tasks.ts"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const OUT = join(HERE, "out")
+const OUT = process.env.VIBEMIDI_BLIND_OUT ?? join(HERE, "out")
 const KIT = join(OUT, "kit")
 const BAR_SECONDS = 4 * 60 / 100
 

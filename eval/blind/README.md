@@ -31,3 +31,11 @@ node --disable-warning=ExperimentalWarning eval/blind/score.ts 결과1.json 결�
 ```
 
 과제별, 전체로 요청 반영(1~5), 음악적 품질(1~5), 요청 밖 변화(0~2), 선호 횟수를 방식별로 낸다.
+
+## 2차 키트 (브랜치 improve/sound-recipes, 2026-12-29)
+
+`VIBEMIDI_BLIND_OUT=eval/blind/out-v2`로 만든다.
+- 바뀐 처방(멀리서 T4, 라디오 T6)만 브랜치 코드로 다시 녹음했다. 나머지 녹음은 1차와 같다.
+- X/Y는 새로 섞었다.
+- 측정상 라디오는 구간 밖이 −5 dB에서 −150 dB로(변화 없음) 바뀌었다. 멀리서는 구간 안 변화가 커졌다.
+- 1차를 들어 본 사람은 녹음을 알아볼 수 있으니, **새 평가자**에게 보낸다. 평가 키트는 `eval/blind/out-v2/kit/`이다.

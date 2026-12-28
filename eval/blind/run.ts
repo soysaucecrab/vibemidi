@@ -17,7 +17,8 @@ import { BARS, BPM_FALLBACK, MARKERS, SONGS, TASKS, takeSeconds, UNATTENDED, typ
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, "..", "..")
-const OUT = join(HERE, "out")
+// VIBEMIDI_BLIND_OUT picks another kit folder, e.g. a second round with changed recipes
+const OUT = process.env.VIBEMIDI_BLIND_OUT ?? join(HERE, "out")
 const AUDIO = join(OUT, "audio")
 const LOGS = join(OUT, "log")
 const DATA = join(ROOT, "eval", "data", "pop909-cl", "POP909_processed")
