@@ -3,7 +3,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
-import { ENSEMBLES, INSTRUMENT_RANGES, NOTE_OPS, TEXTURES, VOCAB, type Instrument, type NoteOp, type Texture } from "@vibemidi/music-core"
+import { ENSEMBLES, FORMS, INSTRUMENT_RANGES, NOTE_OPS, TEXTURES, VOCAB, type Instrument, type NoteOp, type Texture } from "@vibemidi/music-core"
 import { NotConnectedError, StudioError, UserCancelledError } from "@vibemidi/studio-link"
 import {
     analyze,
@@ -259,6 +259,9 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
         })).min(1).max(24),
     })
     const textureList = Object.entries(TEXTURES).map(([name, text]) => `- ${name}: ${text}`).join("\n")
+    const formList = Object.entries(FORMS).map(([id, form]) =>
+        `- ${id} (${form.ko}; ${form.ensembles.join("/")}${form.loops ? "; loops" : ""}): ${form.about} Sections: `
+        + form.sections.map(sec => `${sec.name} ${sec.bars} bars ${sec.texture} ${sec.dynamic} (${sec.role})`).join("; ")).join("\n")
 
     server.registerTool("compose_section", {
         title: "Compose a section",
@@ -268,7 +271,7 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
             + "or octaves) and checks it. A section whose checks fail is not written: fix its chords or theme and call again. "
             + "Call it for section 1, 2, 3... in order with the same blueprint and start_bar, so each section continues from the "
             + "one before. Calling it again for a section replaces that section. dry_run composes and checks the whole blueprint "
-            + "without writing, for approval. Textures:\n" + textureList,
+            + "without writing, for approval. Textures:\n" + textureList + "\nForms to start a blueprint from (adapt bars and names):\n" + formList,
         inputSchema: {
             blueprint: blueprintSchema,
             section: z.number().int().min(1).optional().describe("1-based section number; required unless dry_run"),
