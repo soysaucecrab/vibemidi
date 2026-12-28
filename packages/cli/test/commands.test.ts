@@ -1,5 +1,5 @@
 import { StudioServer } from "@vibemidi/studio-link"
-import { FAKE_TOOLS, FakeStudio, type FakeStudioOptions } from "@vibemidi/studio-link/testing"
+import { FAKE_TOOLS, FakeProject, FakeStudio, type FakeStudioOptions } from "@vibemidi/studio-link/testing"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import {
     EXIT_FAILED,
@@ -29,12 +29,15 @@ afterEach(async () => {
     await server.stop()
 })
 
-const run = async (command: CommandName, options: FakeStudioOptions | null, waitMs = 2000): Promise<number> => {
+const run = async (
+    command: CommandName, options: FakeStudioOptions | null, waitMs = 2000, extra: Partial<Parameters<typeof runCommand>[1]> = {},
+): Promise<number> => {
     const running = runCommand(command, {
         server,
         waitMs,
         out: line => out.push(line),
         err: line => err.push(line),
+        ...extra,
     })
     if (options !== null) {
         fake = await FakeStudio.connect(`ws://127.0.0.1:${server.address?.port}`, options)
@@ -117,6 +120,26 @@ describe("revamp-order", () => {
     })
 })
 
+describe("muffle", () => {
+    it("muffles through tools and reports what it did", async () => {
+        const project = new FakeProject()
+        project.addUnit("Lead")
+        const muffle = { track: "Lead", fromBar: 5, toBar: 8, measure: false }
+        expect(await run("muffle", { project }, 2000, { muffle })).toBe(EXIT_OK)
+        expect(err.join("\n")).toMatch(/Muffled Lead bars 5-8: low-pass at \d+ Hz \(amount 0\.7\), 1 automation region/)
+        expect(project.data.units[0]?.valueTracks[0]?.regions).toHaveLength(1)
+        expect(JSON.parse(out.join("\n")).edit.inverse[0].op).toBe("lane.revert")
+    })
+
+    it("reports a wrong track name without a stack trace", async () => {
+        const project = new FakeProject()
+        project.addUnit("Lead")
+        const muffle = { track: "Bass", fromBar: 5, toBar: 8, measure: false }
+        expect(await run("muffle", { project }, 2000, { muffle })).toBe(EXIT_FAILED)
+        expect(err.at(-1)).toBe('No track named "Bass". Tracks: Lead')
+    })
+})
+
 describe("parseArgs", () => {
     it("reads a command with defaults", () => {
         expect(parseArgs(["context"])).toEqual({ ok: true, command: "context", port: 8790, waitMs: 300_000 })
@@ -127,7 +150,22 @@ describe("parseArgs", () => {
             .toEqual({ ok: true, command: "probe", port: 9000, waitMs: 5000 })
     })
 
+    it("reads muffle options", () => {
+        expect(parseArgs(["muffle", "--track", "Lead Synth", "--from", "5", "--to", "8", "--amount", "0.4", "--no-measure"]))
+            .toEqual({
+                ok: true, command: "muffle", port: 8790, waitMs: 300_000,
+                muffle: { track: "Lead Synth", fromBar: 5, toBar: 8, amount: 0.4, measure: false },
+            })
+        expect(parseArgs(["muffle", "--track", "L", "--from", "1", "--to", "1"]))
+            .toMatchObject({ ok: true, muffle: { measure: true } })
+    })
+
     it.each([
+        [["muffle", "--from", "5", "--to", "8"]],
+        [["muffle", "--track", "L", "--from", "0", "--to", "8"]],
+        [["muffle", "--track", "L", "--from", "8", "--to", "5"]],
+        [["muffle", "--track", "L", "--from", "5", "--to", "8", "--amount", "2"]],
+        [["context", "--track", "L"]],
         [[]],
         [["nope"]],
         [["context", "--port"]],

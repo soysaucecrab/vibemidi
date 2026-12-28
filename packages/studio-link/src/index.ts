@@ -3,10 +3,12 @@ export * from "./lane.ts"
 export * from "./protocol.ts"
 export {
     automationExperimentScript,
+    demoSongScript,
     probeScript,
     revampOrderScript,
     type AutomationExperimentResult,
     type AutomationScenario,
+    type DemoSongResult,
     type ProbeResult,
     type ProbeUnit,
     type RevampOrderResult,

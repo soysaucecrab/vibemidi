@@ -5,6 +5,7 @@
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "dependencies": {
-    "@vibemidi/studio-link": "0.0.0"
+    "@vibemidi/studio-link": "0.0.0",
+    "@vibemidi/tools": "0.0.0"
   }
 }

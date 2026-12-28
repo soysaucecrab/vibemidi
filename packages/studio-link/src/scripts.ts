@@ -204,6 +204,36 @@ scenarios.push(await render("device lane: Revamp bypassed, bar 2 enabled, low-pa
 }))
 return {probes: PROBES, scenarios}`
 
+export type DemoSongResult =
+    | { readonly created: true; readonly unit: string; readonly bars: number; readonly notes: number }
+    | { readonly created: false; readonly reason: "not-empty"; readonly units: readonly string[] }
+
+/**
+ * Development fixture: puts a bright "Lead" arpeggio on an empty project, so muffle has something to act on.
+ * Refuses when the project already has instruments, so it never touches a real song.
+ */
+export const demoSongScript = (bars = 12): StudioScript => script`
+const BARS = ${bars}
+const project = await openDAW.getProject()
+if (project.instrumentUnits.length > 0) {
+    return {created: false, reason: "not-empty", units: project.audioUnits.map(unit => unit.label)}
+}
+project.bpm = 120
+const lead = project.addInstrumentUnit("Vaporisateur", {label: "Lead", volume: -9},
+    {cutoff: 12000, resonance: 0.3, attack: 0.002, decay: 0.2, sustain: 0.6, release: 0.15})
+lead.instrument.oscillators[0].waveform = ClassicWaveform.saw
+const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]
+const EIGHTH = PPQN.Quarter / 2
+const notes = []
+for (let bar = 0; bar < BARS; bar++) {
+    const chord = CHORDS[bar % CHORDS.length]
+    const pattern = [chord[0], chord[1], chord[2], chord[1] + 12, chord[2] + 12, chord[1] + 12, chord[2], chord[1]]
+    pattern.forEach((pitch, i) => notes.push({position: bar * PPQN.Bar + i * EIGHTH, duration: EIGHTH - 40, pitch, velocity: 0.8}))
+}
+lead.noteTracks[0].addRegion({position: 0, duration: PPQN.Bar * BARS, label: "VibeMIDI demo"}).addEvents(notes)
+project.openInStudio()
+return {created: true, unit: lead.label, bars: BARS, notes: notes.length}`
+
 /** Read-only: project summary. Does not call openInStudio, so it changes nothing. */
 export const probeScript = (): StudioScript => script`
 const project = await openDAW.getProject()

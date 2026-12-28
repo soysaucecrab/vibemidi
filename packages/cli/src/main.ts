@@ -27,7 +27,9 @@ const main = async (argv: readonly string[]): Promise<number> => {
     const onSignal = () => controller.abort()
     process.once("SIGINT", onSignal)
     try {
-        return await runCommand(args.command, { server, out, err, waitMs: args.waitMs, signal: controller.signal })
+        return await runCommand(args.command, {
+            server, out, err, waitMs: args.waitMs, signal: controller.signal, ...(args.muffle ? { muffle: args.muffle } : {}),
+        })
     } finally {
         process.off("SIGINT", onSignal)
         await server.stop()
