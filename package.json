@@ -15,7 +15,8 @@
     "lint": "eslint .",
     "cli": "node --disable-warning=ExperimentalWarning packages/cli/src/main.ts",
     "mcp": "node --disable-warning=ExperimentalWarning packages/mcp/src/main.ts",
-    "eval:fetch": "sh scripts/fetch-pop909-cl.sh"
+    "eval:fetch": "sh scripts/fetch-pop909-cl.sh",
+    "build": "node --disable-warning=ExperimentalWarning scripts/build.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

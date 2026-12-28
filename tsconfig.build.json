@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "packages",
+    "outDir": "build/npm",
+    "declaration": false,
+    "sourceMap": false
+  },
+  "include": ["packages/music-core/src", "packages/studio-link/src", "packages/tools/src", "packages/mcp/src"],
+  "exclude": ["packages/studio-link/src/testing"]
+}

@@ -43,6 +43,7 @@ npm run cli -- <명령>  context, probe(읽기), muffle|shape --recipe <id> --tr
                       recipe-check [--recipe <id>] --track --from --to (모든 처방 적용·측정·되돌리기, openDAW 업데이트 뒤 회귀 확인용),
                       demo(빈/데모 프로젝트에 Lead, Stereo Lead), revamp-bands --track, revamp-order, automation-test, drop-test(실험)
 npm run mcp           MCP 서버를 stdio로 실행 (VIBEMIDI_PORT로 포트 변경)
+npm run build         npm 패키지를 build/npm에 만든다 (tsc로 JS 컴파일, 작업공간 import를 상대 경로로. 번들러 없음)
 ```
 
 ## 로컬에서 Claude에 붙이기

@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // VibeMIDI MCP server over stdio. stdout carries JSON-RPC only; everything else goes to stderr.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"

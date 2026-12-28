@@ -2,7 +2,7 @@
 // it, says exactly what is wrong with it, and places every note.
 
 import { barLength, QUARTER, type Meter } from "../time.ts"
-import { ChordError, parseChord, parseKey, parsePitch, type ParsedChord, type ParsedKey } from "./chords.ts"
+import { parseChord, parseKey, parsePitch, type ChordError, type ParsedChord, type ParsedKey } from "./chords.ts"
 
 export const ENSEMBLES = ["organ", "piano"] as const
 export type Ensemble = typeof ENSEMBLES[number]

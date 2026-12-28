@@ -11,9 +11,17 @@
   - `claude --plugin-dir <저장소>`로 세션에 올리자 서버가 연결됐고 도구 12개가 모두 보였다.
 - **README**: 명세 6.8이 요구하는 내용을 적었다. 곡 정보가 모델 회사로 전송된다는 점, 포트가 공식 릴레이와 겹친다는 점, openDAW와 관계없는 프로젝트라는 점이다.
 
+- **npm 패키지 빌드** (`npm run build` → `build/npm`, 2026-12-29)
+  - 새 의존성 없이 TypeScript 컴파일러로 JS를 만든다. `rewriteRelativeImportExtensions`를 쓰고, `@vibemidi/*` import는 상대 경로로 바꾼다.
+  - 런타임 의존성 세 개(`@modelcontextprotocol/sdk`, `ws`, `zod`)는 npm이 설치한다.
+  - 컴파일된 서버를 타입 지우기 없이 실행해 도구 12개와 실제 openDAW 연결을 확인했다.
+  - `npm pack --dry-run`: 48개 파일, 90KB.
+  - 테스트: `packages/mcp/test/build.test.ts`.
+  - 게시하면 `npx vibemidi`로 실행된다. 플러그인과 `.mcpb`도 이 패키지를 `npx`로 부르면 번들러가 필요 없다.
+
 ## 남은 것 (사용자 결정이 필요)
 
-1. **하나의 JS 파일로 묶기(번들).**
+1. **하나의 JS 파일로 묶기(번들). npm 게시를 하면 필요 없다.**
    - Node는 `node_modules` 안의 `.ts`를 실행하지 않는다.
    - 플러그인을 마켓플레이스로 설치하면 `npm install`이 돌지 않는다.
    - `.mcpb`도 의존성을 따로 설치하지 않는다.
