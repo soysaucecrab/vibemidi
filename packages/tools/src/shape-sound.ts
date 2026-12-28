@@ -9,6 +9,7 @@ import {
     type ApplyAutomationResult,
     type AutomationState,
     type ReadRegionsResult,
+    type RegionChange,
     type RegionSnapshot,
     type RegionSpec,
     type RevertAutomationParams,
@@ -24,6 +25,8 @@ import { deviceLabels, planMeasure, planRecipe, PlanError, recipeRefs, type Chan
 export type Op =
     | { readonly op: "automation.apply"; readonly params: Omit<ApplyAutomationParams, "measure"> }
     | { readonly op: "automation.revert"; readonly params: RevertAutomationParams }
+    | { readonly op: "notes.apply"; readonly params: readonly RegionChange[] }
+    | { readonly op: "notes.revert"; readonly params: readonly RegionChange[] }
 
 export type Edit = {
     readonly id: string
@@ -276,8 +279,27 @@ export const shapeSound = async (studio: Studio, request: ShapeSoundRequest): Pr
     })
 }
 
+export type RevertResult = RevertAutomationResult | { readonly reverted: true; readonly notes: true }
+
 /** Runs an edit's inverse, as one undo step. Refuses if the user changed what the edit made. */
-export const revertEdit = async (studio: Studio, edit: Edit): Promise<RevertAutomationResult> =>
+export const revertEdit = async (studio: Studio, edit: Edit): Promise<RevertResult> => {
+    const notes = edit.inverse.find(op => op.op === "notes.revert")
+    if (notes !== undefined && notes.op === "notes.revert") {
+        const { applyNoteChanges } = await import("./transform-notes.ts")
+        try {
+            await applyNoteChanges(studio, `VibeMIDI: revert ${edit.title}`, notes.params)
+        } catch (error) {
+            if (error instanceof EditError && !(error instanceof SilentFailureError) && error.message.includes("changed while")) {
+                throw new EditError("Not reverted: the notes were changed after VibeMIDI made them. Use openDAW's undo instead.", error.details)
+            }
+            throw error
+        }
+        return { reverted: true, notes: true }
+    }
+    return revertAutomation(studio, edit)
+}
+
+const revertAutomation = async (studio: Studio, edit: Edit): Promise<RevertAutomationResult> =>
     withTask(studio, `VibeMIDI: revert ${edit.title}`, async () => {
         let last: RevertAutomationResult | null = null
         for (const op of edit.inverse) {

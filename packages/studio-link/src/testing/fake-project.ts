@@ -21,7 +21,7 @@ export type FakeRegionData = {
 }
 export type FakeTrackData = { uuid: string; targetUuid: string; parameter: string; regions: FakeRegionData[] }
 export type FakeEffectData = { uuid: string; key: string; label: string; enabled: boolean; props: Record<string, unknown> }
-export type FakeNoteData = { uuid: string; position: number; duration: number; pitch: number; velocity?: number }
+export type FakeNoteData = { uuid: string; position: number; duration: number; pitch: number; velocity?: number; cents?: number; playCount?: number }
 export type FakeNoteRegionData = {
     uuid: string
     position: number
@@ -70,6 +70,8 @@ export class FakeProject {
     applied = 0
     /** Called inside mixdown, to simulate the user editing while a script runs */
     duringMixdown: (() => void) | null = null
+    /** Called at the start of openInStudio, to simulate the user editing just before a change lands */
+    beforeOpen: (() => void) | null = null
 
     constructor(data?: Partial<FakeProjectData>, renderer: Renderer = silence) {
         this.data = {
@@ -157,6 +159,16 @@ const workingCopy = (studio: FakeProject): unknown => {
         },
         remove() {track.regions = track.regions.filter(r => r !== region)},
     })
+    const noteApi = (region: FakeNoteRegionData, note: FakeNoteData) => ({
+        get uuid() {return note.uuid},
+        get position() {return note.position},
+        get duration() {return note.duration},
+        get pitch() {return note.pitch},
+        get velocity() {return note.velocity ?? 0.8},
+        get cents() {return note.cents ?? 0},
+        get playCount() {return note.playCount ?? 1},
+        remove() {region.notes = region.notes.filter(n => n !== note)},
+    })
     const noteTrackApi = (unit: FakeUnitData) => ({
         get audioUnit() {return unitApi(unit)},
         get regions() {return unit.noteRegions.map(region => noteRegionApi(unit, region))},
@@ -169,7 +181,19 @@ const workingCopy = (studio: FakeProject): unknown => {
         get loopDuration() {return region.loopDuration},
         get loopOffset() {return region.loopOffset},
         get label() {return region.label},
-        get events() {return region.notes.map(note => ({ velocity: 0.8, ...note }))},
+        get events() {
+            return [...region.notes].sort((a, b) => a.position - b.position || a.pitch - b.pitch).map(note => noteApi(region, note))
+        },
+        addEvents(list: { position?: number; duration?: number; pitch?: number; velocity?: number; cents?: number; playCount?: number }[]) {
+            return list.map(props => {
+                const note: FakeNoteData = {
+                    uuid: uuid(), position: props.position ?? 0, duration: props.duration ?? 240, pitch: props.pitch ?? 60,
+                    velocity: Math.fround(props.velocity ?? 0.8), cents: props.cents ?? 0, playCount: props.playCount ?? 1,
+                }
+                region.notes.push(note)
+                return noteApi(region, note)
+            })
+        },
     })
     const trackApi = (unit: FakeUnitData, track: FakeTrackData) => ({
         get audioUnit() {return unitApi(unit)},
@@ -266,6 +290,7 @@ const workingCopy = (studio: FakeProject): unknown => {
             return { sampleRate, numberOfFrames: frames[0]?.length ?? 0, numberOfChannels: frames.length, frames }
         },
         openInStudio() {
+            studio.beforeOpen?.()
             if (studio.revision !== revision) {return} // the studio changed meanwhile: silently not applied
             studio.data = clone(data)
             studio.revision++

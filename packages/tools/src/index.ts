@@ -1,6 +1,7 @@
 export * from "./focus.ts"
 export * from "./notes.ts"
 export * from "./shape-sound.ts"
+export * from "./transform-notes.ts"
 export {
     deviceLabels,
     planLane,
