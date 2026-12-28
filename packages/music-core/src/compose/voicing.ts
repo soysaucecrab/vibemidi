@@ -27,6 +27,12 @@ export type Slot = {
 
 export class VoicingError extends Error {
     override name = "VoicingError"
+    /** 0-based index of the chord that could not be voiced */
+    readonly index: number
+    constructor(message: string, index: number) {
+        super(message)
+        this.index = index
+    }
 }
 
 const VOICES: readonly VoiceName[] = ["S", "A", "T", "B"]
@@ -138,14 +144,14 @@ export const voiceLead = (
         const list = candidates(slot, ranges, key)
         if (list.length === 0) {
             throw new VoicingError(`ParsedChord ${i + 1} (${slot.chord.symbol}) cannot be voiced in four parts within the ranges`
-                + (slot.soprano === undefined ? "" : ` under the melody note ${slot.soprano}`))
+                + (slot.soprano === undefined ? "" : ` under the melody note ${slot.soprano}`), i)
         }
         return list
     })
     const first = layers[0] as { v: Voicing; cost: number }[]
     let costs = first.map(c => c.cost + (previous === undefined ? 0 : transition(previous.voicing, c.v, previous.slot, slots[0] as Slot, key)))
     if (costs.every(x => x === Number.POSITIVE_INFINITY)) {
-        throw new VoicingError(`No voicing of the first chord (${(slots[0] as Slot).chord.symbol}) avoids parallels from the previous section`)
+        throw new VoicingError(`No voicing of the first chord (${(slots[0] as Slot).chord.symbol}) avoids parallels from the previous section`, 0)
     }
     const back: number[][] = []
     for (let i = 1; i < layers.length; i++) {
@@ -165,7 +171,7 @@ export const voiceLead = (
             from.push(arg)
         }
         if (next.every(x => x === Number.POSITIVE_INFINITY)) {
-            throw new VoicingError(`No voicing of chord ${i + 1} (${(slots[i] as Slot).chord.symbol}) avoids parallel fifths or octaves from chord ${i}`)
+            throw new VoicingError(`No voicing of chord ${i + 1} (${(slots[i] as Slot).chord.symbol}) avoids parallel fifths or octaves from chord ${i}`, i)
         }
         costs = next
         back.push(from)

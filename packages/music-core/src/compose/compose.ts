@@ -7,7 +7,7 @@ import { INSTRUMENT_RANGES } from "../instruments.ts"
 import { barLength, QUARTER } from "../time.ts"
 import { parseBlueprint, type Blueprint, type Ensemble, type ParsedBlueprint, type ParsedSection, type Texture } from "./blueprint.ts"
 import type { ParsedChord } from "./chords.ts"
-import { ORGAN_CHORALE, PIANO_CHORALE, voiceLead, type Slot, type Voicing } from "./voicing.ts"
+import { ORGAN_CHORALE, PIANO_CHORALE, voiceLead, VoicingError, type Slot, type Voicing } from "./voicing.ts"
 
 export type ComposedNote = CheckNote & { readonly velocity: number }
 
@@ -225,7 +225,17 @@ export const composePiece = (blueprint: Blueprint, through?: number): ComposedPi
             const around = themeAround(section, i * slotLength, (i + 1) * slotLength)
             return { chord, cadence, ...(around.at === undefined ? {} : { soprano: around.at }), ...(around.before === undefined ? {} : { sopranoBefore: around.before }) }
         })
-        const voicings = voiceLead(slots, ranges, parsed.key, previous)
+        let voicings: Voicing[]
+        try {
+            voicings = voiceLead(slots, ranges, parsed.key, previous)
+        } catch (error) {
+            if (!(error instanceof VoicingError)) {throw error}
+            // say where, in the piece's bars, so the plan can be fixed without counting chords
+            const at = error.index
+            const where = `bar ${bar + Math.floor(at / section.slotsPerBar)}, beat ${1 + (at % section.slotsPerBar) * (meter[0] / section.slotsPerBar)}`
+            throw new VoicingError(`Section ${index + 1} "${section.plan.name}", ${where}: ${error.message}. `
+                + (section.plan.texture === "melody" ? "Change this chord, the theme note there, or give a slash bass." : "Change this chord or give a slash bass."), at)
+        }
         const notes = realize[section.plan.texture]({ ensemble, tracks, section, start, slotLength, voicings })
         const end = start + section.plan.bars * barTicks
         // check the section together with the last chord before it, so the join is checked too

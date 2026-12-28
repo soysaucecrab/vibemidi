@@ -123,6 +123,15 @@ describe("composePiece", () => {
     })
 })
 
+describe("voicing errors", () => {
+    it("say the section, bar and beat", () => {
+        // a fixed slash bass that cannot avoid parallels under the melody: G-C-D over C-F/... in root position
+        const bad: SectionPlan = { name: "Theme", bars: 1, texture: "melody", dynamic: 0.5, chords: ["Cm/C", "Fm/F", "G7/G", "Cm/C"],
+            theme: [{ pitch: "G4", beats: 1 }, { pitch: "C5", beats: 1 }, { pitch: "D5", beats: 1 }, { pitch: "C5", beats: 1 }] }
+        expect(() => composePiece(piece([HYMN, bad]))).toThrow(/^Section 2 "Theme", bar 9, beat 3: No voicing of chord 3 \(G7\/G\)/)
+    })
+})
+
 describe("forms", () => {
     it("every form composes and passes its checks once chords are filled in", async () => {
         const { FORMS } = await import("../src/index.ts")
