@@ -12,6 +12,7 @@ export const TEXTURES = {
     melody: "The theme on top, three voices of harmony below it",
     toccata: "Running sixteenths in the right hand over the chords, left-hand stabs, pedal on the roots",
     arpeggio: "Broken chords in eighths over a bass (loops, gentle accompaniment)",
+    fugue: "The theme as a fugue subject: entries in turn (subject, answer at the dominant, subject, answer), free counterpoint around them",
 } as const
 export type Texture = keyof typeof TEXTURES
 
@@ -30,7 +31,7 @@ export type SectionPlan = {
     readonly chords: readonly string[]
     /** 0 (soft) to 1 (full organ) */
     readonly dynamic: number
-    /** The melody for the melody texture, filling the section exactly */
+    /** The melody for the melody texture, filling the section exactly; for the fugue texture, the subject (whole bars) */
     readonly theme?: readonly ThemeNote[]
 }
 
@@ -69,7 +70,7 @@ export class BlueprintError extends Error {
 }
 
 /** Textures whose voices are checked as counterpoint, where a major seventh struck together counts as a clash */
-const STRICT: readonly Texture[] = ["chorale", "melody", "toccata"]
+const STRICT: readonly Texture[] = ["chorale", "melody", "toccata", "fugue"]
 
 /**
  * Checks everything and lists every problem at once, so one fix round is enough. With `through`, only the sections up
@@ -110,9 +111,9 @@ export const parseBlueprint = (blueprint: Blueprint, through?: number): ParsedBl
             problems.push(`${label}: ${plan.chords.length} chords for ${plan.bars} bars; give ${allowed.map(n => n * plan.bars).join(" or ")} chords (${allowed.join(" or ")} per bar)`)
         }
         const theme: { start: number; duration: number; pitch: number }[] = []
-        if (plan.texture === "melody") {
+        if (plan.texture === "melody" || plan.texture === "fugue") {
             if (plan.theme === undefined || plan.theme.length === 0) {
-                problems.push(`${label}: the melody texture needs a theme`)
+                problems.push(`${label}: the ${plan.texture} texture needs a theme${plan.texture === "fugue" ? " (the subject)" : ""}`)
             } else {
                 let at = 0
                 for (const [i, note] of plan.theme.entries()) {
@@ -123,10 +124,22 @@ export const parseBlueprint = (blueprint: Blueprint, through?: number): ParsedBl
                     }
                     at += duration
                 }
-                const want = plan.bars * barTicks
-                if (at !== want) {problems.push(`${label}: the theme lasts ${at / QUARTER} quarter notes but ${plan.bars} bars need ${want / QUARTER}`)}
-                const outside = theme.filter(n => n.pitch < 60 || n.pitch > 84)
-                if (outside.length > 0) {problems.push(`${label}: theme notes must lie between C4 and C6 to sit above the harmony`)}
+                if (plan.texture === "melody") {
+                    const want = plan.bars * barTicks
+                    if (at !== want) {problems.push(`${label}: the theme lasts ${at / QUARTER} quarter notes but ${plan.bars} bars need ${want / QUARTER}`)}
+                    const outside = theme.filter(n => n.pitch < 60 || n.pitch > 84)
+                    if (outside.length > 0) {problems.push(`${label}: theme notes must lie between C4 and C6 to sit above the harmony`)}
+                } else {
+                    const voices = blueprint.ensemble === "organ" ? 4 : 3
+                    const subjectBars = at / barTicks
+                    if (!Number.isInteger(subjectBars) || subjectBars < 1 || subjectBars > 4) {
+                        problems.push(`${label}: the subject lasts ${at / QUARTER} quarter notes; make it 1 to 4 whole bars`)
+                    } else if (plan.bars < voices * subjectBars) {
+                        problems.push(`${label}: ${voices} entries of a ${subjectBars}-bar subject need at least ${voices * subjectBars} bars (the rest is an episode)`)
+                    }
+                    const pitches = theme.map(n => n.pitch)
+                    if (pitches.length > 0 && Math.max(...pitches) - Math.min(...pitches) > 19) {problems.push(`${label}: keep the subject within an octave and a fifth so every voice can sing it`)}
+                }
             }
         }
         sections.push({ plan, chords, slotsPerBar, theme })

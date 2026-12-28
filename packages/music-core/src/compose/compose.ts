@@ -7,6 +7,7 @@ import { INSTRUMENT_RANGES } from "../instruments.ts"
 import { barLength, QUARTER } from "../time.ts"
 import { parseBlueprint, type Blueprint, type Ensemble, type ParsedBlueprint, type ParsedSection, type Texture } from "./blueprint.ts"
 import type { ParsedChord } from "./chords.ts"
+import { composeFugue, FugueError, type FugueNote, type FugueVoice } from "./fugue.ts"
 import { ORGAN_CHORALE, PIANO_CHORALE, voiceLead, VoicingError, type Slot, type Voicing } from "./voicing.ts"
 
 export type ComposedNote = CheckNote & { readonly velocity: number }
@@ -26,7 +27,7 @@ const TRACK_RANGES: Readonly<Record<string, readonly [number, number]>> = {
     "Piano LH": INSTRUMENT_RANGES.piano,
 }
 
-const CHECK_STYLE: Readonly<Record<Texture, Style>> = { chorale: "counterpoint", melody: "counterpoint", toccata: "counterpoint", arpeggio: "popular" }
+const CHECK_STYLE: Readonly<Record<Texture, Style>> = { chorale: "counterpoint", melody: "counterpoint", toccata: "counterpoint", arpeggio: "popular", fugue: "counterpoint" }
 
 export type ComposedSection = {
     readonly name: string
@@ -86,7 +87,7 @@ const track = (ctx: Context, part: Part): string => {
     return name
 }
 
-const realize: Readonly<Record<Texture, (ctx: Context) => ComposedNote[]>> = {
+const realize: Readonly<Record<Exclude<Texture, "fugue">, (ctx: Context) => ComposedNote[]>> = {
     chorale: ctx => {
         const v = velocityOf(ctx.section.plan.dynamic)
         const bassPart: Part = ctx.ensemble === "organ" ? "pedal" : "lh"
@@ -193,6 +194,35 @@ const themeAround = (section: ParsedSection, from: number, to: number) => {
 
 type Join = { readonly voicing: Voicing; readonly slot: Slot }
 
+/** Fugue voices on the ensemble's tracks: soprano and alto share the right hand (or Manual I) */
+const FUGUE_PARTS: Readonly<Record<FugueVoice, Part>> = { S: "rh", A: "rh", T: "lh", B: "pedal" }
+
+const fugueSection = (
+    parsed: ParsedBlueprint, section: ParsedSection, index: number, bar: number, start: number, slotLength: number, tracks: Partial<Record<Part, string>>,
+): { notes: ComposedNote[]; last: Voicing } => {
+    const { ensemble, meter } = parsed.blueprint
+    const voices: FugueVoice[] = ensemble === "organ" ? ["A", "S", "T", "B"] : ["A", "S", "T"]
+    const trackOf = (v: FugueVoice) => tracks[FUGUE_PARTS[v]] ?? tracks.lh ?? ""
+    const subjectLength = section.theme.reduce((end, n) => Math.max(end, n.start + n.duration), 0)
+    const barTicks = barLength(meter)
+    let notes: FugueNote[]
+    try {
+        notes = composeFugue({
+            subject: section.theme, subjectLength: Math.ceil(subjectLength / barTicks) * barTicks, length: section.plan.bars * barTicks,
+            chords: section.chords, slotLength, key: parsed.key, meter, voices, sameTrack: (a, b) => trackOf(a) === trackOf(b),
+        })
+    } catch (error) {
+        if (error instanceof FugueError) {throw new VoicingError(`Section ${index + 1} "${section.plan.name}" (from bar ${bar}): ${error.message}`, 0)}
+        throw error
+    }
+    const v = (accent: boolean) => Math.min(1, 0.5 + 0.4 * section.plan.dynamic + (accent ? 0.06 : 0))
+    const composed = notes.map(n => ({ track: trackOf(n.voice), voice: n.voice, start: start + n.start, duration: n.duration - GAP, pitch: n.pitch, velocity: v(n.entry) }))
+    const lastOf = (voice: FugueVoice) => [...notes].reverse().find(n => n.voice === voice)?.pitch
+    const finals = voices.map(lastOf).filter((p): p is number => p !== undefined).sort((a, b) => b - a)
+    const [s, a, t, b] = finals as [number, number, number, number | undefined]
+    return { notes: composed, last: { S: s, A: a, T: t, B: b ?? t - 12 } }
+}
+
 /** One pass over the sections. `first` is what sounds before section 1 (the loop's last chord on later passes). */
 const composeSections = (parsed: ParsedBlueprint, last: number, first: Join | undefined): { sections: ComposedSection[]; end: Join | undefined; firstVoicing: Voicing | undefined } => {
     const { ensemble, meter } = parsed.blueprint
@@ -223,6 +253,23 @@ const composeSections = (parsed: ParsedBlueprint, last: number, first: Join | un
             const around = themeAround(section, i * slotLength, (i + 1) * slotLength)
             return { chord, cadence, ...(around.at === undefined ? {} : { soprano: around.at }), ...(around.before === undefined ? {} : { sopranoBefore: around.before }) }
         })
+        if (section.plan.texture === "fugue") {
+            const fugue = fugueSection(parsed, section, index, bar, start, slotLength, tracks)
+            const end = start + section.plan.bars * barTicks
+            const join = previousNotes.filter(n => n.start + n.duration >= start - slotLength)
+            const report = runChecks([...join, ...fugue.notes], { meter, style: "counterpoint", ranges: TRACK_RANGES })
+            const own = { ...report, issues: report.issues.filter(issue => issue.position >= start) }
+            sections.push({
+                name: section.plan.name, texture: "fugue", fromBar: bar, toBar: bar + section.plan.bars - 1,
+                start, end, dynamic: section.plan.dynamic, notes: fugue.notes, report: { ...own, passed: own.issues.every(i => i.severity !== "error") },
+            })
+            if (index === 0) {firstVoicing = fugue.last}
+            previous = { voicing: fugue.last, slot: { chord: section.chords.at(-1) as ParsedChord } }
+            previousNotes = fugue.notes
+            start = end
+            bar += section.plan.bars
+            continue
+        }
         let voicings: Voicing[]
         try {
             voicings = voiceLead(slots, ranges, parsed.key, previous)
@@ -235,7 +282,7 @@ const composeSections = (parsed: ParsedBlueprint, last: number, first: Join | un
                 + (section.plan.texture === "melody" ? "Change this chord, the theme note there, or give a slash bass." : "Change this chord or give a slash bass."), at)
         }
         if (index === 0) {firstVoicing = voicings[0]}
-        const notes = realize[section.plan.texture]({ ensemble, tracks, section, start, slotLength, voicings })
+        const notes = realize[section.plan.texture as Exclude<Texture, "fugue">]({ ensemble, tracks, section, start, slotLength, voicings })
         const end = start + section.plan.bars * barTicks
         // check the section together with the last chord before it, so the join is checked too
         const join = previousNotes.filter(n => n.start + n.duration >= start - slotLength)

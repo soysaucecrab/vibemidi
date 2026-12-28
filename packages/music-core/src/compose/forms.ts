@@ -72,6 +72,17 @@ export const FORMS = {
             { name: "Finale", bars: 4, texture: "chorale", dynamic: 1, role: "Final cadence, held tonic" },
         ],
     },
+    "toccata-and-fugue": {
+        ko: "토카타와 푸가", en: "toccata and fugue",
+        about: "Grand chords and a toccata, then a fugue on a short subject, and a broad final cadence.",
+        ensembles: ["organ"], loops: false,
+        sections: [
+            { name: "Intro", bars: 4, texture: "chorale", dynamic: 0.9, role: "Grand opening chords, ending on V" },
+            { name: "Toccata", bars: 8, texture: "toccata", dynamic: 1, role: "Running figuration, ending on V" },
+            { name: "Fugue", bars: 12, texture: "fugue", dynamic: 0.75, role: "A 2-bar subject: four entries (tonic, dominant, tonic, dominant) then a 4-bar episode to V" },
+            { name: "Finale", bars: 4, texture: "chorale", dynamic: 1, role: "Final cadence, held tonic" },
+        ],
+    },
 } as const satisfies Record<string, Form>
 
 export type FormId = keyof typeof FORMS

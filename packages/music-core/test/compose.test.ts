@@ -147,6 +147,30 @@ describe("voicing errors", () => {
     })
 })
 
+// a two-bar subject in C minor: C Eb D C | B C G (half)
+const SUBJECT = [["C5", 1], ["Eb5", 1], ["D5", 1], ["C5", 1], ["B4", 1], ["C5", 1], ["G4", 2]].map(([pitch, beats]) => ({ pitch: pitch as string, beats: beats as number }))
+
+describe("fugue", () => {
+    it("states the subject and answer in turn and fills the rest with counterpoint that passes the checks", () => {
+        const fugue: SectionPlan = { name: "Fugue", bars: 12, texture: "fugue", dynamic: 0.7, theme: SUBJECT,
+            chords: ["Cm", "Cm", "G", "Cm", "Gm", "Gm", "D", "Gm", "Cm", "Cm", "G", "Cm", "Gm", "Gm", "D", "Gm", "Cm", "Fm", "Bb", "Eb", "Ab", "Fm", "G", "G"] }
+        const result = composePiece(piece([fugue]))
+        const section = result.sections[0]!
+        expect(section.report.issues.filter(i => i.severity === "error")).toEqual([])
+        // entries: alto at bar 1, soprano answers at bar 3 a fifth higher (G), tenor at bar 5, pedal answers at bar 7
+        const first = (voice: string) => section.notes.filter(n => n.voice === voice)[0]!
+        expect([first("A").start, first("S").start, first("T").start, first("B").start]).toEqual([0, 2 * 3840, 4 * 3840, 6 * 3840])
+        expect([first("A").pitch % 12, first("S").pitch % 12, first("T").pitch % 12, first("B").pitch % 12]).toEqual([0, 7, 0, 7])
+        expect(new Set(section.notes.map(n => n.track))).toEqual(new Set(["Organ Manual I", "Organ Manual II", "Organ Pedal"]))
+    })
+
+    it("asks for whole bars and room for every entry", () => {
+        const short: SectionPlan = { name: "F", bars: 4, texture: "fugue", dynamic: 0.7, theme: SUBJECT, chords: ["Cm", "G", "Cm", "G"] }
+        expect(() => parseBlueprint(piece([short]))).toThrow("4 entries of a 2-bar subject need at least 8 bars")
+        expect(() => parseBlueprint(piece([{ ...short, bars: 8, chords: Array(8).fill("Cm"), theme: [{ pitch: "C5", beats: 3 }] }]))).toThrow("make it 1 to 4 whole bars")
+    })
+})
+
 describe("forms", () => {
     it("every form composes and passes its checks once chords are filled in", async () => {
         const { FORMS } = await import("../src/index.ts")
@@ -156,6 +180,7 @@ describe("forms", () => {
                 name: s.name, bars: s.bars, texture: s.texture, dynamic: s.dynamic,
                 chords: Array.from({ length: s.bars }, (_, i) => plan[i % plan.length]!),
                 ...(s.texture === "melody" ? { theme: Array.from({ length: s.bars }, (_, i) => ({ pitch: ["G4", "C5", "D5", "Eb5", "C5", "C5", "D5", "C5"][i % 8]!, beats: 4 })) } : {}),
+                ...(s.texture === "fugue" ? { theme: SUBJECT } : {}),
             }))
             const result = composePiece(piece(sections as SectionPlan[], { ensemble: form.ensembles[0] }))
             for (const section of result.sections) {expect(section.report.passed, `${id} ${section.name}`).toBe(true)}
