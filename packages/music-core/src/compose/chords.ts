@@ -38,6 +38,8 @@ export type ParsedChord = {
     readonly tones: readonly number[]
     /** Pitch class in the bass (the root unless a slash chord) */
     readonly bass: number
+    /** The symbol named its bass ("Bb/D"): the voicer keeps it; otherwise it may choose an inversion */
+    readonly slash: boolean
     /** Tones four voices must contain: all but a perfect fifth when the chord has four or more tones */
     readonly essential: readonly number[]
     /** The chord's seventh, which should resolve down by step */
@@ -77,7 +79,7 @@ export const parseChord = (symbol: string): ParsedChord => {
     const essential = intervals.length >= 4 ? intervals.filter(i => i !== 7).map(i => (root.pc + i) % 12) : tones
     const seventhInterval = intervals.find(i => i === 10 || i === 11 || (quality === "dim7" && i === 9))
     return {
-        symbol: text, root: root.pc, quality, tones, bass,
+        symbol: text, root: root.pc, quality, tones, bass, slash: slash !== undefined,
         essential: [...new Set([...essential, bass])],
         seventh: seventhInterval === undefined ? null : (root.pc + seventhInterval) % 12,
     }

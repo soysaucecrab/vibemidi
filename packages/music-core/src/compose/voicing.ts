@@ -21,6 +21,8 @@ export type Slot = {
     readonly soprano?: number
     /** The soprano's last pitch before this slot, when a melody moved inside the previous slot */
     readonly sopranoBefore?: number
+    /** A cadence (end of a section): an inversion costs much more here */
+    readonly cadence?: boolean
 }
 
 export class VoicingError extends Error {
@@ -41,7 +43,13 @@ const candidates = (slot: Slot, ranges: VoiceRanges, key: ParsedKey): { v: Voici
     const { chord } = slot
     const out: { v: Voicing; cost: number }[] = []
     const sopranos = slot.soprano === undefined ? pitchesOf(ranges.S, chord.tones) : [slot.soprano]
-    for (const B of pitchesOf(ranges.B, [chord.bass])) {
+    // the bass: as written for a slash chord; otherwise root position, or an inversion at a price
+    const basses: { pc: number; cost: number }[] = chord.slash ? [{ pc: chord.bass, cost: 0 }] : chord.tones.flatMap(pc => {
+        const interval = (pc - chord.root + 12) % 12
+        const cost = interval === 0 ? 0 : interval === 3 || interval === 4 ? 3 : interval === 10 || interval === 11 ? 5 : interval === 7 ? 9 : null
+        return cost === null ? [] : [{ pc, cost: cost * (slot.cadence === true ? 4 : 1) }]
+    })
+    for (const bass of basses) for (const B of pitchesOf(ranges.B, [bass.pc])) {
         for (const T of pitchesOf(ranges.T, chord.tones)) {
             if (T <= B || T - B > 24) {continue}
             for (const A of pitchesOf(ranges.A, chord.tones)) {
@@ -49,8 +57,10 @@ const candidates = (slot: Slot, ranges: VoiceRanges, key: ParsedKey): { v: Voici
                 for (const S of sopranos) {
                     if (S <= A || S - A > 12) {continue}
                     const pcs = [B, T, A, S].map(p => p % 12)
-                    if (!chord.essential.every(pc => pcs.includes(pc))) {continue}
-                    let cost = 0
+                    if (!chord.essential.every(pc => pcs.includes(pc)) || !pcs.includes(chord.root)) {continue}
+                    let cost = bass.cost
+                    // in an inversion the bass note is not doubled (except the root of a second inversion is not in the bass anyway)
+                    if (bass.pc !== chord.root && pcs.filter(x => x === bass.pc).length > 1) {cost += 3}
                     const fifth = (chord.root + 7) % 12
                     if (chord.tones.includes(fifth) && chord.tones.length === 3 && !pcs.includes(fifth)) {cost += 2}
                     const count = (pc: number) => pcs.filter(x => x === pc).length

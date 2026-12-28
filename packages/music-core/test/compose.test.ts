@@ -46,6 +46,18 @@ describe("voiceLead", () => {
     })
 })
 
+describe("inversions", () => {
+    it("chooses an inversion when root position would make parallels, and keeps a slash bass", () => {
+        const key = parseKey("C minor")
+        // G-C-D over Cm-Fm-G7 in root position gives parallel fifths between soprano and bass
+        const slots = [{ chord: parseChord("Cm"), soprano: 67 }, { chord: parseChord("Fm"), soprano: 72, sopranoBefore: 67 }, { chord: parseChord("G7"), soprano: 74, sopranoBefore: 72, cadence: true }]
+        const voicings = voiceLead(slots, ORGAN_CHORALE, key)
+        expect(voicings.map(v => v.B % 12)).toEqual([0, 8, 7]) // C, Ab (Fm in first inversion), G
+        const fixed = voiceLead([{ chord: parseChord("C/E") }, { chord: parseChord("F") }], ORGAN_CHORALE, parseKey("C"))
+        expect(fixed[0]!.B % 12).toBe(4)
+    })
+})
+
 describe("parseBlueprint", () => {
     it("lists every problem at once", () => {
         const bad = piece([
@@ -108,5 +120,21 @@ describe("composePiece", () => {
         const result = composePiece(piece([{ name: "Loop", bars: 8, texture: "arpeggio", dynamic: 0.5, chords: ["Am", "F", "C", "G", "Am", "F", "C", "G"] }], { key: "A minor", ensemble: "piano" }))
         expect(result.tracks).toEqual(["Piano RH", "Piano LH"])
         expect(result.sections[0]!.report.passed).toBe(true)
+    })
+})
+
+describe("forms", () => {
+    it("every form composes and passes its checks once chords are filled in", async () => {
+        const { FORMS } = await import("../src/index.ts")
+        const plan = ["Cm", "Fm", "G7", "Cm", "Ab", "Fm", "G7", "Cm"]
+        for (const [id, form] of Object.entries(FORMS)) {
+            const sections = form.sections.map(s => ({
+                name: s.name, bars: s.bars, texture: s.texture, dynamic: s.dynamic,
+                chords: Array.from({ length: s.bars }, (_, i) => plan[i % plan.length]!),
+                ...(s.texture === "melody" ? { theme: Array.from({ length: s.bars }, (_, i) => ({ pitch: ["G4", "C5", "D5", "Eb5", "C5", "C5", "D5", "C5"][i % 8]!, beats: 4 })) } : {}),
+            }))
+            const result = composePiece(piece(sections as SectionPlan[], { ensemble: form.ensembles[0] }))
+            for (const section of result.sections) {expect(section.report.passed, `${id} ${section.name}`).toBe(true)}
+        }
     })
 })

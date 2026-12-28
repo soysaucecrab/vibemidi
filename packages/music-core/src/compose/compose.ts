@@ -220,9 +220,10 @@ export const composePiece = (blueprint: Blueprint, through?: number): ComposedPi
                 : endTarget + (peak - endTarget) * Math.cos(((x - 0.6) / 0.4) * Math.PI / 2)
         }
         const slots: Slot[] = section.chords.map((chord, i) => {
-            if (section.plan.texture !== "melody") {return { chord, sopranoTarget: arch(i) }}
+            const cadence = i === section.chords.length - 1
+            if (section.plan.texture !== "melody") {return { chord, sopranoTarget: arch(i), cadence }}
             const around = themeAround(section, i * slotLength, (i + 1) * slotLength)
-            return { chord, ...(around.at === undefined ? {} : { soprano: around.at }), ...(around.before === undefined ? {} : { sopranoBefore: around.before }) }
+            return { chord, cadence, ...(around.at === undefined ? {} : { soprano: around.at }), ...(around.before === undefined ? {} : { sopranoBefore: around.before }) }
         })
         const voicings = voiceLead(slots, ranges, parsed.key, previous)
         const notes = realize[section.plan.texture]({ ensemble, tracks, section, start, slotLength, voicings })
