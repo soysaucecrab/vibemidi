@@ -320,6 +320,25 @@ describe("shapeSound against a fake openDAW", () => {
         expect(project.applied).toBe(0)
     })
 
+    // SPEC 9 regression 3: an attack added for clarity was heard as ticking
+    it("warns when the range gets clicky", async () => {
+        const ticking: Renderer = (data, rate) => {
+            const n = Math.ceil(data.duration / 960 * 0.5 * rate)
+            const changed = data.units.some(u => u.valueTracks.length > 0)
+            const out = new Float32Array(n)
+            for (let i = 0; i < n; i++) {
+                out[i] = 0.3 * Math.sin(2 * Math.PI * 220 * i / rate)
+                // inside bars 5-8 (8-16 s at 120 BPM), a sharp tick every quarter second once the change is in
+                const t = i / rate
+                if (changed && t >= 8 && t < 16 && i % Math.round(rate / 4) === 0) {out[i] = (out[i] ?? 0) + 0.5}
+            }
+            return [out]
+        }
+        await connect(song(ticking))
+        const result = await shapeSound(studio, { ...muffle, measure: true })
+        expect(result.notes.some(n => n.startsWith("Sharp transients rose by"))).toBe(true)
+    })
+
     it("names the tracks when the label is wrong, and refuses a shared label", async () => {
         await connect(song())
         await expect(shapeSound(studio, { ...muffle, track: "Lede" })).rejects.toThrow('No track named "Lede". Tracks: Lead, Pad')

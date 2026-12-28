@@ -22,6 +22,7 @@ import {
     revertEdit,
     setAutomation,
     setMixer,
+    trackBalance,
     writeNotes,
     shapeSound,
     transformNotes,
@@ -344,11 +345,15 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
         description: "Renders bars (one track alone, or the whole mix) and returns measured levels: RMS and peak dBFS, power in "
             + "four bands (20-250, 250-1k, 1k-4k, 4k-20k Hz) and the stereo side signal. Changes nothing. Use it to talk about "
             + "sound with numbers instead of guessing.",
-        inputSchema: { from_bar: z.number().int().min(1), to_bar: z.number().int().min(1), track: z.string().min(1).optional().describe("Measure this track alone") },
+        inputSchema: {
+            from_bar: z.number().int().min(1), to_bar: z.number().int().min(1), track: z.string().min(1).optional().describe("Measure this track alone"),
+            balance: z.boolean().optional().describe("Also render every track alone and list their levels, loudest first"),
+        },
         annotations: { readOnlyHint: true },
     }, async args => guarded(async () => {
         const result = await measureRange(host.studio, { fromBar: args.from_bar, toBar: args.to_bar, ...(args.track === undefined ? {} : { track: args.track }) })
-        return text({ ...result, bandsHz: ["20-250", "250-1k", "1k-4k", "4k-20k"], note: DATA_NOTE })
+        const balance = args.balance === true ? await trackBalance(host.studio, args.from_bar, args.to_bar) : undefined
+        return text({ ...result, bandsHz: ["20-250", "250-1k", "1k-4k", "4k-20k"], ...(balance === undefined ? {} : { balance }), note: DATA_NOTE })
     }))
 
     server.registerTool("set_mixer", {
@@ -365,7 +370,7 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
             ...(args.panning === undefined ? {} : { panning: args.panning }), ...(args.mute === undefined ? {} : { mute: args.mute }),
         })
         edits.set(result.edit.id, result.edit)
-        return text({ edit_id: result.edit.id, before: result.before, after: result.after, note: "One undo in openDAW removes it." })
+        return text({ edit_id: result.edit.id, before: result.before, after: result.after, notes: result.notes, note: "One undo in openDAW removes it." })
     }))
 
     server.registerTool("add_track", {

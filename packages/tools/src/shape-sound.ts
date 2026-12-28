@@ -125,6 +125,17 @@ export const measurementNotes = (measurement: readonly SegmentMeasurement[], flo
             : "The requested range is silent, so the change cannot be heard or measured there."]
     })
 
+/** A rise in spikiness this large inside the range is worth listening for (SPEC 9 regression 3). */
+const CLICK_RISE_DB = 6
+
+/** Clicks or ticks: the requested range got much spikier than it was. */
+export const clickNotes = (measurement: readonly SegmentMeasurement[]): string[] => {
+    const inside = measurement.find(segment => !segment.guard)
+    const before = inside?.before.clickDb, after = inside?.after.clickDb
+    if (before === undefined || after === undefined || before === null || after === null || after - before < CLICK_RISE_DB) {return []}
+    return [`Sharp transients rose by ${(after - before).toFixed(1)} dB inside the range: listen for clicks or ticking.`]
+}
+
 /** Below this a change counts as no change. */
 const SIGNIFICANT_DB = 0.5
 
@@ -230,7 +241,7 @@ export const shapeSound = async (studio: Studio, request: ShapeSoundRequest): Pr
         })),
     }
     const title = `${entry.id} ${request.track} bars ${request.fromBar}-${request.toBar}`
-    return withTask(studio, `VibeMIDI: ${title}`, async () => {
+    const applied = await withTask(studio, `VibeMIDI: ${title}`, async () => {
         const result = await runTyped<ApplyAutomationResult>(studio, applyAutomationScript({ ...applyParams, measure }))
         if (!result.applied) {throw refusal(result)}
         const added = result.lanes.flatMap(lane => lane.added)
@@ -281,9 +292,16 @@ export const shapeSound = async (studio: Studio, request: ShapeSoundRequest): Pr
         if (measure !== null && result.measurement !== null) {
             notes.push(...measurementNotes(result.measurement, measure.floorDb))
             notes.push(...expectationNotes(result.measurement, entry.recipe.expect, measure.floorDb))
+            notes.push(...clickNotes(result.measurement))
         }
         return { edit, amount, changes: plan.changes, regions: snapshots, measurement: result.measurement, notes }
     })
+    // louder: check that it does not bury the other tracks there (SPEC 9 regression 4)
+    if (entry.id === "louder" && request.measure !== false) {
+        const { balanceNotes, trackBalance } = await import("./mixer.ts")
+        notes.push(...balanceNotes(await trackBalance(studio, request.fromBar, request.toBar), request.track))
+    }
+    return applied
 }
 
 export type RevertResult = RevertAutomationResult | { readonly reverted: true; readonly notes: true }

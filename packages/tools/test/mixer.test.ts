@@ -57,6 +57,25 @@ describe("set_mixer", () => {
     })
 })
 
+// SPEC 9 regression 4: making a bell louder buried the organ
+describe("balance", () => {
+    it("warns when a track made louder stands far above the others", async () => {
+        const levels: Renderer = (data, rate) => {
+            const out = new Float32Array(rate * 16)
+            for (const unit of data.units.filter(u => u.mute !== true)) {
+                const gain = 0.05 * 10 ** ((unit.volume ?? 0) / 20)
+                for (let i = 0; i < out.length; i++) {out[i] = (out[i] ?? 0) + gain * Math.sin(2 * Math.PI * (unit.label === "Lead" ? 440 : 110) * i / rate)}
+            }
+            return [out]
+        }
+        await connect(levels)
+        project.userEdit(data => {data.units[1]!.volume = -10})
+        const result = await setMixer(studio, { track: "Lead", volume: 6 })
+        expect(result.notes).toEqual([expect.stringMatching(/^Lead is now 16\.\d dB louder than the next loudest track \(Pad\): the other tracks may be buried\.$/)])
+        expect((await setMixer(studio, { track: "Lead", volume: -12 })).notes).toEqual([])
+    })
+})
+
 describe("add_track", () => {
     it("adds an instrument track and removes it again while it is empty", async () => {
         await connect()

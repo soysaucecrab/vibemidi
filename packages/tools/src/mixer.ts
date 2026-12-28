@@ -2,7 +2,7 @@
 
 import { barLength, ppqnToSeconds } from "@vibemidi/music-core"
 import {
-    addTrackScript, INSTRUMENT_PATCHES, measureRangeScript, readMixerScript, readNotesScript, removeTrackScript, setMixerScript,
+    addTrackScript, INSTRUMENT_PATCHES, measureRangeScript, measureTracksScript, type TrackLevels, readMixerScript, readNotesScript, removeTrackScript, setMixerScript,
     type AddTrackResult, type Levels, type MeasureRangeResult, type MixerState, type MixerUnit, type PatchName, type ReadNotesResult,
     type RemoveTrackResult, type SetMixerResult, type Studio,
 } from "@vibemidi/studio-link"
@@ -44,10 +44,34 @@ export const measureRange = async (studio: Studio, request: MeasureRequest): Pro
     return { fromBar: request.fromBar, toBar: request.toBar, track: request.track ?? null, levels: result.levels }
 }
 
+/** A track this much louder than the next loudest one may bury the others (SPEC 9 regression 4: a bell drowned the organ). */
+export const BURY_DB = 12
+
+/** Each instrument track's level alone over bars, loudest first. */
+export const trackBalance = async (studio: Studio, fromBar: number, toBar?: number): Promise<{ label: string; rmsDb: number | null }[]> => {
+    const song = await studio.runScript(readNotesScript({ units: [], from: 0, to: 0, limit: 0 })) as ReadNotesResult
+    await studio.endTask().catch(() => undefined)
+    const bar = barLength([song.timeSignature.numerator, song.timeSignature.denominator])
+    const from = (fromBar - 1) * bar, to = toBar === undefined ? song.duration : toBar * bar
+    const result = await studio.runScript(measureTracksScript({ fromSeconds: ppqnToSeconds(from, song.bpm), toSeconds: ppqnToSeconds(to, song.bpm), renderUntil: to }), { timeoutMs: 300_000 }) as { tracks: TrackLevels[] }
+    await studio.endTask().catch(() => undefined)
+    return result.tracks.map(t => ({ label: t.label, rmsDb: t.levels.rmsDb })).sort((a, b) => (b.rmsDb ?? -Infinity) - (a.rmsDb ?? -Infinity))
+}
+
+/** Says so when the edited track stands far above every other track. */
+export const balanceNotes = (tracks: readonly { label: string; rmsDb: number | null }[], edited: string): string[] => {
+    const mine = tracks.find(t => t.label === edited)?.rmsDb
+    const others = tracks.filter(t => t.label !== edited && t.rmsDb !== null)
+    const next = others[0]
+    if (mine === undefined || mine === null || next === undefined || next.rmsDb === null) {return []}
+    const gap = mine - next.rmsDb
+    return gap >= BURY_DB ? [`${edited} is now ${gap.toFixed(1)} dB louder than the next loudest track (${next.label}): the other tracks may be buried.`] : []
+}
+
 export type MixerRequest = { readonly track: string; readonly volume?: number; readonly panning?: number; readonly mute?: boolean }
 
 /** Sets a track's volume (dB), pan (-1..1) or mute, as one undo step, read back. */
-export const setMixer = async (studio: Studio, request: MixerRequest): Promise<{ edit: Edit; before: MixerState; after: MixerState }> => {
+export const setMixer = async (studio: Studio, request: MixerRequest): Promise<{ edit: Edit; before: MixerState; after: MixerState; notes: string[] }> => {
     if (request.volume === undefined && request.panning === undefined && request.mute === undefined) {throw new EditError("Give volume, panning or mute")}
     if (request.volume !== undefined && !(request.volume >= -96 && request.volume <= 6)) {throw new EditError("volume must be between -96 and 6 dB")}
     if (request.panning !== undefined && !(request.panning >= -1 && request.panning <= 1)) {throw new EditError("panning must be between -1 and 1")}
@@ -61,12 +85,15 @@ export const setMixer = async (studio: Studio, request: MixerRequest): Promise<{
     const after: MixerState = { ...before, ...set }
     const title = `mixer ${request.track}`
     await applyMixer(studio, `VibeMIDI: ${title}`, unit.uuid, before, set, request.track)
+    // louder, or unmuted: check that it does not bury the rest
+    const notes = (set.volume !== undefined && set.volume > before.volume) || (set.mute === false && before.mute)
+        ? balanceNotes(await trackBalance(studio, 1), request.track) : []
     const edit: Edit = {
         id: newEditId(), title, kind: "sound", range: { from: 0, to: 0, track: request.track },
         ops: [{ op: "mixer.set", params: { uuid: unit.uuid, track: request.track, expect: before, set } }],
         inverse: [{ op: "mixer.set", params: { uuid: unit.uuid, track: request.track, expect: after, set: before } }],
     }
-    return { edit, before, after }
+    return { edit, before, after, notes }
 }
 
 export const applyMixer = async (studio: Studio, title: string, uuid: string, expect: MixerState, set: Partial<MixerState>, track: string): Promise<void> => {

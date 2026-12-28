@@ -156,3 +156,29 @@ const region = lane.addRegion({position: P.from, duration: length, loopDuration:
 region.addEvents(P.events)
 project.openInStudio()
 return {written: true, trackUuid: lane.uuid, created, region: region.uuid, replaced}`
+
+export type TrackLevels = { readonly label: string; readonly levels: Levels }
+
+/** Read-only: each instrument track rendered alone over one span (the others muted for each render). */
+export const measureTracksScript = (params: { readonly fromSeconds: number; readonly toSeconds: number; readonly renderUntil: number }): StudioScript => script`
+const P = ${params}
+${MEASURE}
+const project = await openDAW.getProject()
+const length = project.duration
+const instruments = project.audioUnits.filter(u => u.kind === "instrument")
+const wasMuted = instruments.map(u => u.mute)
+project.duration = P.renderUntil
+const tracks = []
+try {
+    for (const [index, solo] of instruments.entries()) {
+        // a track the user muted stays out; the others are muted only by the previous solo render
+        if (wasMuted[index]) {continue}
+        instruments.forEach(u => {u.mute = u !== solo})
+        const audio = await project.mixdown({sampleRate: 48000})
+        tracks.push({label: solo.label, levels: measureAudio(audio, P.fromSeconds, P.toSeconds)})
+    }
+} finally {
+    instruments.forEach((u, i) => {u.mute = wasMuted[i]})
+    project.duration = length
+}
+return {tracks}`
