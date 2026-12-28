@@ -187,6 +187,12 @@ type Edit = {
 | `compare {editId, state}` | 수정 전/후 상태로 바꿔 사용자가 openDAW에서 듣게 함 |
 | `revert {editId}` | 바이브미디가 한 수정 되돌리기 |
 
+2026-12-29 기준으로 표의 도구를 모두 구현했다(17개, `fill_bars` 포함).
+- `compose_section`의 인자는 `{blueprint, section, start_bar, dry_run}`이다.
+- `measure`는 마디 단위이고, 한 트랙만 따로 잴 수 있다.
+- `set_automation`은 트랙 볼륨, 팬, 또는 장치 라벨과 파라미터에 마디와 박 단위의 점을 받는다. 기존 자동화가 있는 구간에는 쓰지 않는다.
+- `add_track`의 되돌리기는 그 트랙에 아무것도 없을 때만 트랙을 지운다.
+
 - 고치는 도구는 한 번 부를 때마다 `begin_task` → 적용 → 다시 읽어 확인 → `end_task`를 끝내고, 실행 취소 한 단계를 남긴다. 결과에는 `editId`, 무엇을 어디에 했는지, 측정값을 담는다.
 - 읽기 도구도 끝에 `end_task`를 불러 openDAW의 작업 대화상자를 닫는다(3.3-5).
 - 사용자가 openDAW에서 취소하면 도구는 한 일과 남은 일을 적어 오류로 돌려준다.

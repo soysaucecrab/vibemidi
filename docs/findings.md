@@ -190,3 +190,10 @@
 - 유닛 자체의 볼륨도 자동화할 수 있다: `unit.addValueTrack(unit, "volume")`. 값 매핑은 `AudioUnitBoxAdapter.VolumeMapper = decibel(-96, -9, +6)`이다. 타임라인에 "Volume" 레인으로 보인다.
 - 음역을 나눈 오르간 3트랙(Manual I, Manual II, Pedal)으로 토카타를 꽉 채워 연주하면 피크가 −1 dBFS까지 올라갔다. 패치를 3dB 낮추자 −4 dBFS가 됐다.
 - 같은 위치에 영역을 다시 만들기 전에 기존 영역을 `remove()`하면 겹침 오류 없이 바뀐다. 되돌리기로 다시 만든 영역은 uuid가 새로 붙는다. 그래서 되돌리기 템플릿은 uuid로 영역을 못 찾으면 라벨과 위치로 찾는다.
+
+### 2026-12-29 · opendaw.studio (main a5a682c) · 나머지 6.1 도구 실측
+
+- 유닛 볼륨과 팬은 스크립트에서 바로 바꿀 수 있고(`unit.volume`, `unit.panning`), 다시 읽으면 바뀌어 있다.
+- 장치 라벨로 찾은 Reverb의 `wet`에 자동화 레인을 만들 수 있다.
+- `compose_section`이 남긴 셈여림 볼륨 자동화가 있는 마디에는 `set_automation`이 쓰지 않고 거절했다. 다른 영역과 겹치는 데에 덮어쓰지 않는 규칙이 지켜졌다.
+- `add_track`으로 만든 트랙에 `write_notes`로 음을 넣으면, 영역이 없는 마디라서 바이브미디 영역을 새로 만든다. 되돌리기는 음 → 트랙 순서로 깨끗하게 지웠다.
