@@ -10,7 +10,8 @@ console.log = (...parts: unknown[]) => log(parts.map(String).join(" "))
 console.info = console.log
 
 const port = process.env.VIBEMIDI_PORT === undefined ? undefined : Number(process.env.VIBEMIDI_PORT)
-const host = new StudioHost({ ...(port === undefined ? {} : { port }), log })
+const tokenDir = process.env.VIBEMIDI_TOKEN_DIR
+const host = new StudioHost({ ...(port === undefined ? {} : { port }), ...(tokenDir === undefined ? {} : { tokenDir }), log })
 await host.start()
 const server = createMcpServer(host)
 const transport = new StdioServerTransport()

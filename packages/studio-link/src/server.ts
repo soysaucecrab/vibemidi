@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto"
 import { EventEmitter } from "node:events"
 import { createServer, type IncomingMessage, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
@@ -30,7 +31,11 @@ export type StudioInfo = {
     readonly toolCheck: ToolCheck
 }
 
-export type RejectReason = "origin" | "busy"
+export type RejectReason = "origin" | "busy" | "peer"
+
+/** Path and header another VibeMIDI process uses to share this server's openDAW connection. */
+export const PEER_PATH = "/vibemidi-peer"
+export const PEER_HEADER = "x-vibemidi-token"
 
 export type StudioServerEvents = {
     ready: [info: StudioInfo]
@@ -44,6 +49,11 @@ export type StudioServerOptions = {
     readonly allowedOrigins?: readonly string[]
     /** Default time to wait for a tool result. */
     readonly callTimeoutMs?: number
+    /**
+     * Lets other VibeMIDI processes share the openDAW connection through PEER_PATH when they present this token.
+     * Browsers cannot set custom WebSocket headers, so web pages cannot use this path. Omit to refuse peers.
+     */
+    readonly peerToken?: string
 }
 
 export type CallOptions = {
@@ -82,15 +92,27 @@ export class StudioServer extends EventEmitter<StudioServerEvents> implements To
     readonly #callTimeoutMs: number
     readonly #wss = new WebSocketServer({ noServer: true })
     readonly #pending = new Map<number, Pending>()
+    readonly #peerToken: Buffer | null
+    readonly #peers = new Set<WebSocket>()
     #http: Server | null = null
     #session: Session | null = null
     #nextId = 0
+    /** Every call, local or from a peer, goes out one at a time (openDAW drops concurrent scripts' changes). */
+    #queue: Promise<unknown> = Promise.resolve()
 
     constructor(options: StudioServerOptions = {}) {
         super()
         this.#port = options.port ?? DEFAULT_PORT
         this.#allowedOrigins = new Set(options.allowedOrigins ?? ALLOWED_ORIGINS)
         this.#callTimeoutMs = options.callTimeoutMs ?? 30_000
+        this.#peerToken = options.peerToken === undefined ? null : Buffer.from(options.peerToken)
+        this.on("ready", info => this.#broadcastStudio(info))
+        this.on("disconnected", () => this.#broadcastStudio(null))
+    }
+
+    /** Other VibeMIDI processes sharing this connection. */
+    get peerCount(): number {
+        return this.#peers.size
     }
 
     /** The studio that is connected and has announced its tools, or null. */
@@ -171,6 +193,19 @@ export class StudioServer extends EventEmitter<StudioServerEvents> implements To
      * Rejects with NotConnectedError, DisconnectedError, CallTimeoutError, UserCancelledError, or the abort reason.
      */
     call(name: string, args: Readonly<Record<string, unknown>> = {}, options: CallOptions = {}): Promise<ToolResult> {
+        return this.#enqueue(() => this.#rawCall(name, args, options)).then(result => {
+            if (isCancelledResult(result)) {throw new UserCancelledError(result.text)}
+            return result
+        })
+    }
+
+    #enqueue<T>(work: () => Promise<T>): Promise<T> {
+        const turn = this.#queue.then(work)
+        this.#queue = turn.catch(() => undefined)
+        return turn
+    }
+
+    #rawCall(name: string, args: Readonly<Record<string, unknown>>, options: CallOptions): Promise<ToolResult> {
         const session = this.#session
         if (session === null || session.info === null) {return Promise.reject(new NotConnectedError())}
         const { signal } = options
@@ -197,9 +232,6 @@ export class StudioServer extends EventEmitter<StudioServerEvents> implements To
             session.socket.send(encodeToolCall(id, name, args), error => {
                 if (error) {this.#settle(id)?.reject(new DisconnectedError(name))}
             })
-        }).then(result => {
-            if (isCancelledResult(result)) {throw new UserCancelledError(result.text)}
-            return result
         })
     }
 
@@ -213,6 +245,18 @@ export class StudioServer extends EventEmitter<StudioServerEvents> implements To
 
     #upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
         const origin = request.headers.origin ?? null
+        if ((request.url ?? "/").split("?")[0] === PEER_PATH) {
+            const token = request.headers[PEER_HEADER]
+            const valid = this.#peerToken !== null && origin === null && typeof token === "string"
+                && token.length === this.#peerToken.length && timingSafeEqual(Buffer.from(token), this.#peerToken)
+            if (!valid) {
+                socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+                this.emit("rejected", "peer", origin)
+                return
+            }
+            this.#wss.handleUpgrade(request, socket, head, ws => this.#attachPeer(ws))
+            return
+        }
         if (origin === null || !this.#allowedOrigins.has(origin)) {
             socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
             this.emit("rejected", "origin", origin)
@@ -226,6 +270,41 @@ export class StudioServer extends EventEmitter<StudioServerEvents> implements To
             }
             this.#attach(ws, origin)
         })
+    }
+
+    #broadcastStudio(info: StudioInfo | null): void {
+        const frame = JSON.stringify({ type: "studio", info })
+        for (const peer of this.#peers) {peer.send(frame)}
+    }
+
+    /** A peer sends {type:"call", id, name, arguments, timeoutMs?} and gets {type:"result"} or {type:"error"} back. */
+    #attachPeer(socket: WebSocket): void {
+        this.#peers.add(socket)
+        socket.send(JSON.stringify({ type: "studio", info: this.studio }))
+        socket.on("message", (data, isBinary) => {
+            if (isBinary) {return}
+            let message: unknown
+            try {
+                message = JSON.parse(data.toString())
+            } catch {
+                return
+            }
+            if (typeof message !== "object" || message === null) {return}
+            const { type, id, name, arguments: args, timeoutMs } = message as Record<string, unknown>
+            if (type !== "call" || typeof id !== "number" || typeof name !== "string") {return}
+            const callArgs = typeof args === "object" && args !== null ? args as Record<string, unknown> : {}
+            const options = typeof timeoutMs === "number" ? { timeoutMs } : {}
+            this.#enqueue(() => this.#rawCall(name, callArgs, options)).then(
+                result => socket.send(JSON.stringify({ type: "result", id, text: result.text, isError: result.isError })),
+                (error: unknown) => socket.send(JSON.stringify({
+                    type: "error", id,
+                    name: error instanceof Error ? error.name : "Error",
+                    message: error instanceof Error ? error.message : String(error),
+                })),
+            )
+        })
+        socket.on("close", () => this.#peers.delete(socket))
+        socket.on("error", () => socket.terminate())
     }
 
     #attach(socket: WebSocket, origin: string): void {

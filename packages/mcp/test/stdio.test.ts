@@ -2,17 +2,21 @@
 // the port is busy.
 
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
+import { mkdtempSync } from "node:fs"
 import { createServer, type Server } from "node:net"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 const MAIN = fileURLToPath(new URL("../src/main.ts", import.meta.url))
+const TOKEN_DIR = mkdtempSync(join(tmpdir(), "vibemidi-stdio-"))
 
 type Message = { jsonrpc: string; id?: number; result?: Record<string, unknown>; error?: unknown }
 
 const start = (port: number) => {
     const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", MAIN], {
-        env: { ...process.env, VIBEMIDI_PORT: String(port) },
+        env: { ...process.env, VIBEMIDI_PORT: String(port), VIBEMIDI_TOKEN_DIR: TOKEN_DIR },
     })
     const lines: string[] = []
     let stderr = ""
@@ -80,7 +84,7 @@ describe("stdio entry point", () => {
     }, 20_000)
 
     it("stays up on a busy port and says why", async () => {
-        blocker = createServer()
+        blocker = createServer(socket => socket.destroy())
         await new Promise<void>(resolve => blocker!.listen(0, "127.0.0.1", resolve))
         const server = start((blocker.address() as { port: number }).port)
         children.push(server.child)
@@ -88,10 +92,26 @@ describe("stdio entry point", () => {
         server.send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "status", arguments: {} } })
         const status = await server.response(2)
         const content = (status.result?.content as { text: string }[])[0]!.text
-        expect(JSON.parse(content)).toMatchObject({ ready: false, status: expect.stringContaining("is taken") })
+        expect(JSON.parse(content)).toMatchObject({ ready: false, status: expect.stringContaining("not VibeMIDI") })
         expect(server.child.exitCode).toBeNull()
         for (const line of server.lines) {expect(JSON.parse(line)).toMatchObject({ jsonrpc: "2.0" })}
-        expect(server.stderr()).toContain("is busy")
+        expect(server.stderr()).toContain("held by another program")
+    }, 20_000)
+
+    it("runs two processes on one port, the second sharing the first", async () => {
+        const port = await freePort()
+        const first = start(port)
+        children.push(first.child)
+        await handshake(first)
+        const second = start(port)
+        children.push(second.child)
+        await handshake(second)
+        second.send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "status", arguments: {} } })
+        const reply = await second.response(2)
+        const content = (reply.result?.content as { text: string }[])[0]!.text
+        expect(JSON.parse(content)).toMatchObject({ status: expect.stringContaining("through another VibeMIDI session") })
+        expect(second.stderr()).toContain("sharing openDAW through the VibeMIDI process")
+        for (const line of [...first.lines, ...second.lines]) {expect(JSON.parse(line)).toMatchObject({ jsonrpc: "2.0" })}
     }, 20_000)
 
     it("exits when the client closes stdin", async () => {

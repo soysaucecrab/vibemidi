@@ -67,8 +67,8 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
     /** Runs a tool body only when openDAW is ready, and turns known failures into readable tool errors. */
     const guarded = async (work: () => Promise<CallToolResult>): Promise<CallToolResult> => {
         // A freshly started server has not been found yet: openDAW retries every 2 s, so give it a moment.
-        if (host.state.kind === "listening" && host.server.studio === null) {
-            await host.server.waitForStudio({ timeoutMs: reconnectWaitMs }).catch(() => undefined)
+        if ((host.state.kind === "listening" || host.state.kind === "peer") && host.studioInfo === null) {
+            await host.waitForStudio({ timeoutMs: reconnectWaitMs }).catch(() => undefined)
         }
         const connection = describeConnection(host)
         if (!connection.ready) {return failure([connection.status, connection.next].filter(Boolean).join(" "))}

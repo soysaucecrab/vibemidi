@@ -1,12 +1,16 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
+import { mkdtempSync } from "node:fs"
 import { createServer, type Server } from "node:net"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { EMPTY_CONTEXT, FakeProject, FakeStudio, FAKE_TOOLS } from "@vibemidi/studio-link/testing"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { createMcpServer, recipeCatalog, StudioHost } from "../src/index.ts"
 
 type ToolText = { isError?: boolean; content: { type: string; text: string }[] }
 
+const TOKEN_DIR = mkdtempSync(join(tmpdir(), "vibemidi-mcp-"))
 let host: StudioHost
 let client: Client
 let fake: FakeStudio | null
@@ -21,13 +25,13 @@ const call = async (name: string, args: Record<string, unknown> = {}): Promise<{
 }
 
 const connectStudio = async (options: Parameters<typeof FakeStudio.connect>[1] = {}) => {
-    const ready = host.server.waitForStudio({ timeoutMs: 2000 })
-    fake = await FakeStudio.connect(`ws://127.0.0.1:${host.server.address?.port}`, { project, ...options })
+    const ready = host.waitForStudio({ timeoutMs: 2000 })
+    fake = await FakeStudio.connect(`ws://127.0.0.1:${host.listeningPort}`, { project, ...options })
     await ready
 }
 
 beforeEach(async () => {
-    host = new StudioHost({ port: 0, callTimeoutMs: 5000 })
+    host = new StudioHost({ port: 0, callTimeoutMs: 5000, tokenDir: TOKEN_DIR })
     await host.start()
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
     await createMcpServer(host, { reconnectWaitMs: 100 }).connect(serverSide)
@@ -145,10 +149,10 @@ describe("busy port", () => {
     let busy: StudioHost
 
     beforeEach(async () => {
-        blocker = createServer()
+        blocker = createServer(socket => socket.destroy())
         await new Promise<void>(resolve => blocker.listen(0, "127.0.0.1", resolve))
         const port = (blocker.address() as { port: number }).port
-        busy = new StudioHost({ port, retryMs: 20 })
+        busy = new StudioHost({ port, retryMs: 20, tokenDir: TOKEN_DIR })
     })
 
     afterEach(async () => {
@@ -166,9 +170,48 @@ describe("busy port", () => {
         const result = await other.callTool({ name: "status", arguments: {} }) as ToolText
         expect(JSON.parse(result.content[0]!.text)).toMatchObject({ ready: false, status: expect.stringContaining("is taken") })
         await new Promise(resolve => blocker.close(resolve))
-        blocker = createServer()
+        blocker = createServer(socket => socket.destroy())
         for (let i = 0; i < 50 && busy.state.kind !== "listening"; i++) {await new Promise(resolve => setTimeout(resolve, 20))}
         expect(busy.state.kind).toBe("listening")
         await other.close()
+    })
+})
+
+describe("several VibeMIDI processes", () => {
+    const connectClient = async (target: StudioHost) => {
+        const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+        await createMcpServer(target, { reconnectWaitMs: 500 }).connect(serverSide)
+        const other = new Client({ name: "test", version: "0" })
+        await other.connect(clientSide)
+        return other
+    }
+    const status = async (other: Client) =>
+        JSON.parse(((await other.callTool({ name: "status", arguments: {} })) as ToolText).content[0]!.text)
+
+    it("lets a second process share the first one's openDAW connection", async () => {
+        const second = new StudioHost({ port: host.listeningPort!, retryMs: 20, tokenDir: TOKEN_DIR })
+        await second.start()
+        expect(second.state.kind).toBe("peer")
+        const other = await connectClient(second)
+        project.addUnit("Lead")
+        await connectStudio()
+        await second.waitForStudio({ timeoutMs: 2000 })
+        expect(await status(other)).toMatchObject({ ready: true, status: expect.stringContaining("through another VibeMIDI session") })
+        const shaped = await other.callTool({ name: "shape_sound", arguments: { track: "Lead", from_bar: 5, to_bar: 8, recipe: "muffle" } }) as ToolText
+        expect(shaped.isError).not.toBe(true)
+        expect(project.data.units[0]!.valueTracks[0]!.regions).toHaveLength(1)
+        await other.close()
+        await second.stop()
+    })
+
+    it("takes over the port when the owner goes away", async () => {
+        const second = new StudioHost({ port: host.listeningPort!, retryMs: 20, tokenDir: TOKEN_DIR })
+        await second.start()
+        expect(second.state.kind).toBe("peer")
+        const port = host.listeningPort!
+        await host.stop()
+        for (let i = 0; i < 100 && second.state.kind !== "listening"; i++) {await new Promise(resolve => setTimeout(resolve, 20))}
+        expect(second.state).toEqual({ kind: "listening", port })
+        await second.stop()
     })
 })
