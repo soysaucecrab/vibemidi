@@ -236,7 +236,8 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
             edit_id: result.edit.id,
             did: `${args.op} on ${args.track}, bars ${args.from_bar}-${args.to_bar} (amount ${result.amount}): `
                 + `${result.before.notes} -> ${result.after.notes} notes (${result.before.notesPerBar} -> ${result.after.notesPerBar} per bar), `
-                + `${result.removed} removed, ${result.changed} changed. One undo in openDAW removes it.`,
+                + `${result.removed} removed${result.changed > 0 ? `, ${result.changed} changed (${result.changes}${args.op === "thin" ? ", to fill the gaps" : ""})` : ""}. `
+                + "One undo in openDAW removes it.",
             before: result.before,
             after: result.after,
         })

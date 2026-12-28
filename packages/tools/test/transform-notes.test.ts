@@ -56,6 +56,7 @@ describe("transformNotes", () => {
         expect(project.applied).toBe(1)
         expect(fake.finishedTasks.at(-1)).toBe("VibeMIDI: thin Bass bars 5-8")
         expect(result.edit.kind).toBe("notes")
+        expect(result.changes).toMatch(/^\d+ lengthened$/)
     })
 
     it("reverts to exactly the notes that were there", async () => {

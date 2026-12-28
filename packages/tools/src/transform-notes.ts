@@ -42,6 +42,8 @@ export type TransformResult = {
     readonly removed: number
     readonly added: number
     readonly changed: number
+    /** How the changed notes changed, e.g. "14 lengthened" */
+    readonly changes: string
 }
 
 let counter = 0
@@ -160,6 +162,7 @@ export const transformNotes = async (studio: Studio, request: TransformRequest):
     }
     const kept = new Map(result.map(n => [n.id, n]))
     let removed = 0, changed = 0
+    const how = { lengthened: 0, shortened: 0, moved: 0, transposed: 0, louder: 0, softer: 0 }
     for (const [id, source] of origin) {
         const next = kept.get(id)
         if (next === undefined) {
@@ -174,6 +177,11 @@ export const transformNotes = async (studio: Studio, request: TransformRequest):
             cents: source.snapshot.cents, playCount: source.snapshot.playCount,
         }
         if (!sameSpec(spec, specOf(source.snapshot))) {
+            const was = source.snapshot
+            if (spec.duration > was.duration) {how.lengthened++} else if (spec.duration < was.duration) {how.shortened++}
+            if (spec.position !== was.position) {how.moved++}
+            if (spec.pitch !== was.pitch) {how.transposed++}
+            if (spec.velocity > was.velocity + 1e-4) {how.louder++} else if (spec.velocity < was.velocity - 1e-4) {how.softer++}
             const change = changeFor(source.region)
             change.remove.push(source.snapshot)
             change.add.push(spec)
@@ -210,5 +218,6 @@ export const transformNotes = async (studio: Studio, request: TransformRequest):
         removed,
         added: added.reduce((s, list) => s + list.length, 0) - changed,
         changed,
+        changes: Object.entries(how).filter(([, n]) => n > 0).map(([what, n]) => `${n} ${what}`).join(", ") || "none",
     }
 }
