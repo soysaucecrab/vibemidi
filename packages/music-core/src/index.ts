@@ -1,3 +1,5 @@
+export * from "./analysis.ts"
 export * from "./curve.ts"
+export * from "./midi.ts"
 export * from "./time.ts"
 export * from "./vocab.ts"
