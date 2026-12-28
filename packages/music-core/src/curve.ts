@@ -27,7 +27,7 @@ export type SpliceSpec = {
     readonly from: number
     readonly to: number
     readonly value: number
-    /** Ramp length on each side. The ramp joins whatever the old curve is doing there. */
+    /** Ramp length at each end, inside [from, to]; capped at a quarter of the range */
     readonly fade: number
     /** The value the curve rests at where nothing is happening */
     readonly rest: number
@@ -36,21 +36,23 @@ export type SpliceSpec = {
 }
 
 /**
- * Replaces [from - fade, to + fade] of `old` with a plateau at `value` and ramps that meet the old curve, or `rest`
- * where the old curve has nothing. Points of `old` outside that window are kept.
+ * Replaces [from, to] of `old` with a plateau at `value`. The ramps lie inside the range, so nothing before `from` or
+ * after `to` changes (SPEC 4: never outside the request). Each ramp starts from what the old curve was doing next
+ * to the range, so a request that follows an earlier one joins it instead of dipping to `rest` at the boundary.
  */
 export const splice = (old: Curve, spec: SpliceSpec): Curve => {
-    const { from, to, value, fade, rest } = spec
+    const { from, to, value, rest } = spec
     const min = spec.min ?? 0
     if (to <= from) {throw new RangeError("splice needs to > from")}
-    const start = Math.max(min, from - fade)
-    const end = to + fade
-    const restOr = (position: number): number => valueAt(old, position) ?? rest
+    const fade = Math.min(spec.fade, (to - from) / 4)
+    // What the old curve does just outside the range, looking past a ramp it may have there
+    const left = valueAt(old, from - fade) ?? rest
+    const right = valueAt(old, to + fade) ?? rest
     const inner: Point[] = []
-    if (start < from) {inner.push({ position: start, value: restOr(start) })}
-    inner.push({ position: from, value }, { position: to, value }, { position: end, value: restOr(end) })
-    const before = old.filter(p => p.position < start)
-    const after = old.filter(p => p.position > end)
+    if (from > min && fade > 0) {inner.push({ position: from, value: left }, { position: from + fade, value })} else {inner.push({ position: from, value })}
+    if (fade > 0) {inner.push({ position: to - fade, value }, { position: to, value: right })} else {inner.push({ position: to, value: right })}
+    const before = old.filter(p => p.position < from)
+    const after = old.filter(p => p.position > to)
     return [...before, ...inner, ...after]
 }
 

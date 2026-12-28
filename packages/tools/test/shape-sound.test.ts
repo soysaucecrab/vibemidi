@@ -82,14 +82,15 @@ describe("vocabulary against openDAW's parameters", () => {
 describe("planRecipe", () => {
     const request = { fromBar: 5, toBar: 8, amount: 0.7 }
 
-    it("plans one region per lane with ramps that rest at both ends", () => {
+    it("plans one region per lane with ramps inside the bars that rest at both ends", () => {
         const plan = planRecipe(state(MUFFLE), MUFFLE, request)
         expect(plan.range).toEqual({ from: 4 * BAR, to: 8 * BAR })
         expect(plan.lanes).toHaveLength(1)
         const [region] = plan.lanes[0]!.add
-        expect(region!.position).toBe(4 * BAR - 960)
-        expect(region!.duration).toBe(4 * BAR + 2 * 960)
-        expect(region!.events.map(e => e.position)).toEqual([0, 960, 960 + 4 * BAR, 2 * 960 + 4 * BAR])
+        // a 16th-note ramp at each end, inside bars 5-8: nothing before bar 5 or after bar 8 changes
+        expect(region!.position).toBe(4 * BAR)
+        expect(region!.duration).toBe(4 * BAR)
+        expect(region!.events.map(e => e.position)).toEqual([0, 240, 4 * BAR - 240, 4 * BAR])
         expect(region!.events[0]!.value).toBe(1)
         expect(region!.events.at(-1)!.value).toBe(1)
         expect(hz(region!.events[1]!.value)).toBeCloseTo(plan.changes[0]!.value)
@@ -120,8 +121,8 @@ describe("planRecipe", () => {
         const second = planRecipe(state(MUFFLE, stored), MUFFLE, { ...request, fromBar: 7, toBar: 10 })
         expect(second.lanes[0]!.remove).toHaveLength(1)
         expect(second.lanes[0]!.add).toHaveLength(1)
-        expect(second.lanes[0]!.add[0]!.position).toBe(4 * BAR - 960)
-        expect(second.changed).toEqual({ from: 4 * BAR - 960, to: 10 * BAR + 960 })
+        expect(second.lanes[0]!.add[0]!.position).toBe(4 * BAR)
+        expect(second.changed).toEqual({ from: 4 * BAR, to: 10 * BAR })
     })
 
     it("leaves a far region alone and starts at the song start without a ramp", () => {
@@ -145,13 +146,13 @@ describe("planRecipe", () => {
 })
 
 describe("planMeasure", () => {
-    it("guards two bars before and two bars after, a bar after the change ends", () => {
+    it("guards the two bars before and two bars after, a bar after the change ends", () => {
         const plan = planRecipe(state(MUFFLE), MUFFLE, { fromBar: 5, toBar: 8, amount: 0.7 })
         const measure = planMeasure(state(MUFFLE), plan)!
         expect(measure.segments.map(s => [s.name, s.guard])).toEqual([["before", true], ["inside", false], ["after", true]])
-        expect(measure.segments[0]).toMatchObject({ from: (2 * BAR - 960) / 1920, to: (4 * BAR - 960) / 1920 })
-        expect(measure.segments[2]!.from).toBe((9 * BAR + 960) / 1920)
-        expect(measure.renderUntil).toBe(11 * BAR + 960)
+        expect(measure.segments[0]).toMatchObject({ from: (2 * BAR) / 1920, to: (4 * BAR) / 1920 })
+        expect(measure.segments[2]!.from).toBe((9 * BAR) / 1920)
+        expect(measure.renderUntil).toBe(11 * BAR)
     })
 
     it("skips the before segment at the song start and gives up on tempo changes", () => {

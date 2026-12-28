@@ -88,6 +88,7 @@ type LaneSpec = {
  */
 export const planLane = (regions: readonly RegionSnapshot[], spec: LaneSpec): LanePlan & { from: number; to: number } => {
     const { range, fade, rest, value, label } = spec
+    // Regions touching the range, or ending a ramp right next to it, are merged so adjacent requests join up
     const windowFrom = Math.max(0, range.from - fade)
     const windowTo = range.to + fade
     const touched = regions.filter(r => r.position <= windowTo && r.position + r.duration >= windowFrom)
@@ -108,8 +109,8 @@ export const planLane = (regions: readonly RegionSnapshot[], spec: LaneSpec): La
             events: part.map(p => ({ position: p.position - start, value: p.value })),
         }
     })
-    const starts = [windowFrom, ...touched.map(r => r.position), ...add.map(r => r.position)]
-    const ends = [windowTo, ...touched.map(r => r.position + r.duration), ...add.map(r => r.position + r.duration)]
+    const starts = [range.from, ...touched.map(r => r.position), ...add.map(r => r.position)]
+    const ends = [range.to, ...touched.map(r => r.position + r.duration), ...add.map(r => r.position + r.duration)]
     return { remove: touched, add, from: Math.min(...starts), to: Math.max(...ends) }
 }
 

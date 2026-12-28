@@ -56,35 +56,40 @@ describe("curve", () => {
         expect(valueAt([], 5)).toBeNull()
     })
 
-    it("lays a plateau with ramps on an empty lane", () => {
+    it("lays a plateau with its ramps inside the range on an empty lane", () => {
         expect(splice([], { from: 15360, to: 30720, value: 0.5, fade, rest: REST })).toEqual([
-            { position: 14400, value: 1 },
-            { position: 15360, value: 0.5 },
-            { position: 30720, value: 0.5 },
-            { position: 31680, value: 1 },
+            { position: 15360, value: 1 },
+            { position: 16320, value: 0.5 },
+            { position: 29760, value: 0.5 },
+            { position: 30720, value: 1 },
         ])
     })
 
     it("starts without a ramp at the song start", () => {
         expect(splice([], { from: 0, to: 3840, value: 0.5, fade, rest: REST })).toEqual([
             { position: 0, value: 0.5 },
-            { position: 3840, value: 0.5 },
-            { position: 4800, value: 1 },
+            { position: 2880, value: 0.5 },
+            { position: 3840, value: 1 },
         ])
     })
 
-    it("shortens the ramp near the song start", () => {
-        expect(splice([], { from: 480, to: 3840, value: 0.5, fade, rest: REST })[0]).toEqual({ position: 0, value: 1 })
+    it("never ramps outside a short range", () => {
+        expect(splice([], { from: 480, to: 3840, value: 0.5, fade, rest: REST })).toEqual([
+            { position: 480, value: 1 },
+            { position: 1320, value: 0.5 },
+            { position: 3000, value: 0.5 },
+            { position: 3840, value: 1 },
+        ])
     })
 
     it("replaces the same range when run twice", () => {
         const once = splice([], { from: 15360, to: 30720, value: 0.5, fade, rest: REST })
         const twice = splice(once, { from: 15360, to: 30720, value: 0.3, fade, rest: REST })
         expect(twice).toEqual([
-            { position: 14400, value: 1 },
-            { position: 15360, value: 0.3 },
-            { position: 30720, value: 0.3 },
-            { position: 31680, value: 1 },
+            { position: 15360, value: 1 },
+            { position: 16320, value: 0.3 },
+            { position: 29760, value: 0.3 },
+            { position: 30720, value: 1 },
         ])
     })
 
@@ -92,14 +97,25 @@ describe("curve", () => {
         const first = splice([], { from: 15360, to: 30720, value: 0.5, fade, rest: REST }) // bars 5-8
         const second = splice(first, { from: 23040, to: 38400, value: 0.4, fade, rest: REST }) // bars 7-10
         expect(second).toEqual([
-            { position: 14400, value: 1 },
-            { position: 15360, value: 0.5 },
-            { position: 22080, value: 0.5 },
-            { position: 23040, value: 0.4 },
-            { position: 38400, value: 0.4 },
-            { position: 39360, value: 1 },
+            { position: 15360, value: 1 },
+            { position: 16320, value: 0.5 },
+            { position: 23040, value: 0.5 },
+            { position: 24000, value: 0.4 },
+            { position: 37440, value: 0.4 },
+            { position: 38400, value: 1 },
         ])
         expect(segments(second, REST)).toHaveLength(1)
+    })
+
+    it("joins an adjacent earlier or later curve without dipping to rest", () => {
+        const first = splice([], { from: 15360, to: 30720, value: 0.5, fade, rest: REST }) // bars 5-8
+        const after = splice(first, { from: 30720, to: 46080, value: 0.5, fade, rest: REST }) // then bars 9-12
+        const before = splice(after, { from: 7680, to: 15360, value: 0.5, fade, rest: REST }) // then bars 3-4
+        for (const curve of [after, before]) {
+            const inside = curve.filter(p => p.position > (curve === after ? 16320 : 8640) && p.position < 45120)
+            expect(inside.every(p => p.value === 0.5)).toBe(true)
+            expect(segments(curve, REST)).toHaveLength(1)
+        }
     })
 
     it("keeps separate stretches separate", () => {
@@ -107,17 +123,17 @@ describe("curve", () => {
         const b = splice(a, { from: 38400, to: 42240, value: 0.5, fade, rest: REST })
         const parts = segments(b, REST)
         expect(parts).toHaveLength(2)
-        expect(parts[0]?.at(0)).toEqual({ position: 2880, value: 1 })
-        expect(parts[0]?.at(-1)).toEqual({ position: 8640, value: 1 })
-        expect(parts[1]?.at(0)).toEqual({ position: 37440, value: 1 })
+        expect(parts[0]?.at(0)).toEqual({ position: 3840, value: 1 })
+        expect(parts[0]?.at(-1)).toEqual({ position: 7680, value: 1 })
+        expect(parts[1]?.at(0)).toEqual({ position: 38400, value: 1 })
     })
 
     it("keeps a stretch that starts at the song start", () => {
         const parts = segments(splice([], { from: 0, to: 3840, value: 0.5, fade, rest: REST }), REST)
         expect(parts).toEqual([[
             { position: 0, value: 0.5 },
-            { position: 3840, value: 0.5 },
-            { position: 4800, value: 1 },
+            { position: 2880, value: 0.5 },
+            { position: 3840, value: 1 },
         ]])
     })
 

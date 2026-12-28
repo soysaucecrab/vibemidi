@@ -19,7 +19,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Revamp",
@@ -75,7 +75,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Revamp",
@@ -132,7 +132,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Revamp",
@@ -188,7 +188,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Revamp",
@@ -245,7 +245,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Revamp",
@@ -319,7 +319,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Revamp",
@@ -376,7 +376,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Revamp",
@@ -450,7 +450,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Revamp",
@@ -508,7 +508,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Reverb",
@@ -564,7 +564,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Revamp",
@@ -647,7 +647,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Delay",
@@ -702,7 +702,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "StereoTool",
@@ -755,7 +755,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "StereoTool",
@@ -808,7 +808,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "StereoTool",
@@ -862,7 +862,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "StereoTool",
@@ -917,7 +917,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Crusher",
@@ -971,7 +971,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Tidal",
@@ -1031,7 +1031,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Tidal",
@@ -1086,7 +1086,7 @@
     },
     "recipe": {
       "type": "automation",
-      "fadeBeats": 1,
+      "fadeBeats": 0.25,
       "devices": [
         {
           "key": "Revamp",
