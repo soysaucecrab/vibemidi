@@ -18,6 +18,7 @@ import {
     type Studio,
     type StudioScript,
     UserCancelledError,
+    type MixerState,
     type PieceInverse,
     type Violation,
 } from "@vibemidi/studio-link"
@@ -30,6 +31,9 @@ export type Op =
     | { readonly op: "notes.revert"; readonly params: readonly RegionChange[] }
     | { readonly op: "piece.write"; readonly params: { readonly regionLabel: string; readonly from: number; readonly to: number; readonly tracks: readonly string[] } }
     | { readonly op: "piece.revert"; readonly params: PieceInverse }
+    | { readonly op: "mixer.set"; readonly params: { readonly uuid: string; readonly track: string; readonly expect: MixerState; readonly set: Partial<MixerState> } }
+    | { readonly op: "track.add"; readonly params: { readonly label: string; readonly patch: string } }
+    | { readonly op: "track.remove"; readonly params: { readonly uuid: string; readonly label: string } }
 
 export type Edit = {
     readonly id: string
@@ -286,6 +290,18 @@ export type RevertResult = RevertAutomationResult | { readonly reverted: true; r
 
 /** Runs an edit's inverse, as one undo step. Refuses if the user changed what the edit made. */
 export const revertEdit = async (studio: Studio, edit: Edit): Promise<RevertResult> => {
+    const mixer = edit.inverse.find(op => op.op === "mixer.set")
+    if (mixer !== undefined && mixer.op === "mixer.set") {
+        const { applyMixer } = await import("./mixer.ts")
+        await applyMixer(studio, `VibeMIDI: revert ${edit.title}`, mixer.params.uuid, mixer.params.expect, mixer.params.set, mixer.params.track)
+        return { reverted: true, notes: true }
+    }
+    const track = edit.inverse.find(op => op.op === "track.remove")
+    if (track !== undefined && track.op === "track.remove") {
+        const { removeTrack } = await import("./mixer.ts")
+        await removeTrack(studio, edit.title, track.params.uuid, track.params.label)
+        return { reverted: true, notes: true }
+    }
     const piece = edit.inverse.find(op => op.op === "piece.revert")
     if (piece !== undefined && piece.op === "piece.revert") {
         const { revertPiece } = await import("./compose.ts")

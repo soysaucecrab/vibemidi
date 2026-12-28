@@ -4,13 +4,9 @@
 import {
     barSpan, chordName, infill, InfillError, pitchName, runChecks, type InfillCandidate, type InfillNote, type Meter,
 } from "@vibemidi/music-core"
-import {
-    readNotesScript, readPieceScript, readTrackEventsScript, writePieceScript,
-    type EventSnapshot, type EventSpec, type PieceInverse, type PieceRegionRead, type ReadNotesResult, type RegionChange, type Studio,
-    type TrackEvents, type WritePieceResult,
-} from "@vibemidi/studio-link"
-import { EditError, newEditId, SilentFailureError, type Edit } from "./shape-sound.ts"
-import { applyNoteChanges } from "./transform-notes.ts"
+import { readNotesScript, type ReadNotesResult, type Studio } from "@vibemidi/studio-link"
+import { EditError, type Edit } from "./shape-sound.ts"
+import { writeNotesInBars } from "./write-notes.ts"
 
 export type FillRequest = {
     readonly track: string
@@ -43,18 +39,6 @@ export type FillResult = {
 }
 
 const REGION_LABEL = "VibeMIDI: fill"
-
-const withTask = async <T>(studio: Studio, title: string, work: () => Promise<T>): Promise<T> => {
-    await studio.endTask()
-    await studio.beginTask(title)
-    try {
-        return await work()
-    } finally {
-        await studio.endTask().catch(() => undefined)
-    }
-}
-
-const specOf = (e: EventSnapshot): EventSpec => ({ position: e.position, duration: e.duration, pitch: e.pitch, velocity: e.velocity, cents: e.cents, playCount: e.playCount })
 
 export const fillBars = async (studio: Studio, request: FillRequest): Promise<FillResult> => {
     const choice = request.candidate ?? 1
@@ -97,58 +81,10 @@ export const fillBars = async (studio: Studio, request: FillRequest): Promise<Fi
     const chosen = result.candidates.find(c => c.id === choice) as InfillCandidate
     if (chosen.notes.length === 0) {throw new EditError(`Candidate ${choice} is empty here; try another`)}
 
-    // where to write: inside a region that covers the bars, or a new region of VibeMIDI's own
-    const state = await studio.runScript(readTrackEventsScript(request.track), { timeoutMs: 60_000 }) as TrackEvents
-    await studio.endTask().catch(() => undefined)
-    const touching = state.regions.filter(r => r.position < span.to && r.position + r.duration > span.from)
-    const title = `fill ${request.track} bars ${request.fromBar}-${request.toBar} (candidate ${choice})`
-    const range = { from: span.from, to: span.to, track: request.track }
-    const own = (r: { readonly position: number; readonly duration: number; readonly label: string }) =>
-        r.label === REGION_LABEL && r.position === span.from && r.position + r.duration === span.to
-    const covering = touching.find(r => !own(r) && r.position <= span.from && r.position + r.duration >= span.to)
-    if (covering !== undefined && touching.length === 1) {
-        if (covering.loopDuration !== covering.duration || covering.loopOffset !== 0) {
-            throw new EditError("These bars are part of a looping region: filling them would change every repeat. Make the repeats real notes first.")
-        }
-        const remove = covering.events.filter(e => covering.position + e.position >= span.from && covering.position + e.position < span.to)
-        const add: EventSpec[] = chosen.notes.map(n => ({ position: n.start - covering.position, duration: n.duration, pitch: n.pitch, velocity: n.velocity, cents: 0, playCount: 1 }))
-        const change: RegionChange = { regionUuid: covering.uuid, remove, add }
-        const { added } = await applyNoteChanges(studio, `VibeMIDI: ${title}`, [change])
-        const edit: Edit = {
-            id: newEditId(), title, kind: "notes", range,
-            ops: [{ op: "notes.apply", params: [change] }],
-            inverse: [{ op: "notes.revert", params: [{ regionUuid: covering.uuid, remove: added[0] ?? [], add: remove.map(specOf) }] }],
-        }
-        return summary(request, result, views, choice, edit)
-    }
-    if (!touching.every(own)) {
-        throw new EditError(`Bars ${request.fromBar}-${request.toBar} of "${request.track}" are only partly inside a region. Join or extend the region in openDAW first.`)
-    }
-    // no region there (or VibeMIDI's own fill region): write a region of our own
-    const spec = {
-        from: span.from, to: span.to, regionLabel: REGION_LABEL,
-        tracks: [{ label: request.track, patch: "keys" as const, notes: chosen.notes, volume: null }],
-        markers: [], tempo: null, loop: null,
-    }
-    const written = await withTask(studio, `VibeMIDI: ${title}`, async () => {
-        const out = await studio.runScript(writePieceScript(spec), { timeoutMs: 60_000 }) as WritePieceResult
-        if (!out.written) {throw new EditError(`Not written: ${out.reason} (${out.track}).`, out)}
-        const back = await studio.runScript(readPieceScript({ from: span.from, regionLabel: REGION_LABEL, tracks: [request.track] }), { timeoutMs: 60_000 }) as { tracks: PieceRegionRead[] }
-        if ((back.tracks[0]?.notes?.length ?? -1) !== chosen.notes.length) {
-            throw new SilentFailureError("openDAW did not take the notes. Check the project and try again.", back)
-        }
-        return out
+    const edit = await writeNotesInBars(studio, {
+        track: request.track, span, bars: `${request.fromBar}-${request.toBar}`, notes: chosen.notes, replace: true,
+        title: `fill ${request.track} bars ${request.fromBar}-${request.toBar} (candidate ${choice})`, regionLabel: REGION_LABEL,
     })
-    const inverse: PieceInverse = {
-        regionLabel: REGION_LABEL, from: span.from,
-        tracks: written.tracks.map(t => ({ label: t.label, region: t.region, notes: t.notes, restore: t.replaced, automation: null })),
-        created: written.created, markers: [], tempo: null, duration: written.duration, loop: null,
-    }
-    const edit: Edit = {
-        id: newEditId(), title, kind: "notes", range,
-        ops: [{ op: "piece.write", params: { regionLabel: REGION_LABEL, from: span.from, to: span.to, tracks: [request.track] } }],
-        inverse: [{ op: "piece.revert", params: inverse }],
-    }
     return summary(request, result, views, choice, edit)
 }
 

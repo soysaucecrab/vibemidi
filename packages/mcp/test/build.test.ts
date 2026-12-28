@@ -20,7 +20,7 @@ describe("npm build", () => {
         const client = new Client({ name: "build-test", version: "0" })
         await client.connect(new StdioClientTransport({ command: process.execPath, args: [main], env: { ...process.env, VIBEMIDI_PORT: "0" } as Record<string, string>, stderr: "ignore" }))
         try {
-            expect((await client.listTools()).tools).toHaveLength(12)
+            expect((await client.listTools()).tools).toHaveLength(17)
         } finally {
             await client.close()
         }

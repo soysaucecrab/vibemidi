@@ -4,7 +4,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { ENSEMBLES, FORMS, INSTRUMENT_RANGES, NOTE_OPS, TEXTURES, VOCAB, type Instrument, type NoteOp, type Texture } from "@vibemidi/music-core"
-import { NotConnectedError, StudioError, UserCancelledError } from "@vibemidi/studio-link"
+import { INSTRUMENT_PATCHES, NotConnectedError, StudioError, UserCancelledError, type PatchName } from "@vibemidi/studio-link"
 import {
     analyze,
     compareEdit,
@@ -15,9 +15,14 @@ import {
     readNotes,
     checkBlueprint,
     checkSong,
+    addTrack,
     composeSection,
     fillBars,
+    measureRange,
     revertEdit,
+    setAutomation,
+    setMixer,
+    writeNotes,
     shapeSound,
     transformNotes,
     type Edit,
@@ -332,6 +337,92 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
             listen: `Bars ${result.fromBar}-${result.toBar} of ${result.track}. Call fill_bars again with candidate 1, 2 or 3 to swap; one undo in openDAW removes it.`,
             note: DATA_NOTE,
         })
+    }))
+
+    server.registerTool("measure", {
+        title: "Measure bars",
+        description: "Renders bars (one track alone, or the whole mix) and returns measured levels: RMS and peak dBFS, power in "
+            + "four bands (20-250, 250-1k, 1k-4k, 4k-20k Hz) and the stereo side signal. Changes nothing. Use it to talk about "
+            + "sound with numbers instead of guessing.",
+        inputSchema: { from_bar: z.number().int().min(1), to_bar: z.number().int().min(1), track: z.string().min(1).optional().describe("Measure this track alone") },
+        annotations: { readOnlyHint: true },
+    }, async args => guarded(async () => {
+        const result = await measureRange(host.studio, { fromBar: args.from_bar, toBar: args.to_bar, ...(args.track === undefined ? {} : { track: args.track }) })
+        return text({ ...result, bandsHz: ["20-250", "250-1k", "1k-4k", "4k-20k"], note: DATA_NOTE })
+    }))
+
+    server.registerTool("set_mixer", {
+        title: "Set a track's mixer",
+        description: "Sets a whole track's volume (dB, -96 to 6), pan (-1 left to 1 right) or mute, as one undo step. For a change "
+            + "over some bars only, use shape_sound (louder, quieter) or set_automation instead.",
+        inputSchema: {
+            track: z.string().min(1), volume: z.number().min(-96).max(6).optional(), panning: z.number().min(-1).max(1).optional(), mute: z.boolean().optional(),
+        },
+        annotations: { destructiveHint: false },
+    }, async args => guarded(async () => {
+        const result = await setMixer(host.studio, {
+            track: args.track, ...(args.volume === undefined ? {} : { volume: args.volume }),
+            ...(args.panning === undefined ? {} : { panning: args.panning }), ...(args.mute === undefined ? {} : { mute: args.mute }),
+        })
+        edits.set(result.edit.id, result.edit)
+        return text({ edit_id: result.edit.id, before: result.before, after: result.after, note: "One undo in openDAW removes it." })
+    }))
+
+    server.registerTool("add_track", {
+        title: "Add a track",
+        description: "Adds an empty instrument track made from a simple patch (organ stops, keys). Only when the user asks for a "
+            + "new track. revert removes it again while nothing has been put on it.",
+        inputSchema: { name: z.string().min(1).max(40), instrument: z.enum(Object.keys(INSTRUMENT_PATCHES) as [PatchName, ...PatchName[]]) },
+        annotations: { destructiveHint: false },
+    }, async args => guarded(async () => {
+        const result = await addTrack(host.studio, { name: args.name, instrument: args.instrument })
+        edits.set(result.edit.id, result.edit)
+        return text({ edit_id: result.edit.id, added: args.name, note: "One undo in openDAW removes it." })
+    }))
+
+    server.registerTool("write_notes", {
+        title: "Write notes",
+        description: "Writes the notes you give into whole bars of one track, as one undo step. mode \"replace\" removes the notes "
+            + "that start in those bars first; \"add\" keeps them. Positions and lengths are in bars and beats as read_notes shows "
+            + "them. The result lists check findings against the other tracks (clashes, ranges). Use it when the user dictates "
+            + "notes or a line you wrote from their words; for whole sections use compose_section, for gaps fill_bars.",
+        inputSchema: {
+            track: z.string().min(1), from_bar: z.number().int().min(1), to_bar: z.number().int().min(1), mode: z.enum(["replace", "add"]),
+            notes: z.array(z.object({
+                bar: z.number().int().min(1), beat: z.number().min(1).describe("1-based, fractional for offbeats"),
+                pitch: z.union([z.string(), z.number().int().min(0).max(127)]).describe('"C4", "F#3" or a MIDI number'),
+                beats: z.number().positive().describe("Length in beats"), velocity: z.number().min(0).max(1).optional(),
+            })).min(1).max(2000),
+        },
+        annotations: { destructiveHint: false },
+    }, async args => guarded(async () => {
+        const result = await writeNotes(host.studio, {
+            track: args.track, fromBar: args.from_bar, toBar: args.to_bar, mode: args.mode,
+            notes: args.notes.map(n => ({ bar: n.bar, beat: n.beat, pitch: n.pitch, beats: n.beats, ...(n.velocity === undefined ? {} : { velocity: n.velocity }) })),
+        })
+        edits.set(result.edit.id, result.edit)
+        return text({ edit_id: result.edit.id, written: result.written, issues: result.issues, note: "One undo in openDAW removes it." })
+    }))
+
+    server.registerTool("set_automation", {
+        title: "Draw automation",
+        description: "Draws an automation curve over whole bars from points you give: on a track's volume (dB) or panning (-1..1), "
+            + "or on a parameter of one of its devices (target = the device's label, parameter e.g. lowPass.frequency in Hz). "
+            + "Values in the parameter's own units; the curve holds its last value after the bars. One undo step. For the "
+            + "vocabulary's sound changes use shape_sound.",
+        inputSchema: {
+            track: z.string().min(1), target: z.string().min(1).describe('"volume", "panning", or a device label'),
+            parameter: z.string().min(1).optional(), from_bar: z.number().int().min(1), to_bar: z.number().int().min(1),
+            points: z.array(z.object({ bar: z.number().int().min(1), beat: z.number().min(1), value: z.number() })).min(1).max(200),
+        },
+        annotations: { destructiveHint: false },
+    }, async args => guarded(async () => {
+        const result = await setAutomation(host.studio, {
+            track: args.track, target: args.target, ...(args.parameter === undefined ? {} : { parameter: args.parameter }),
+            fromBar: args.from_bar, toBar: args.to_bar, points: args.points,
+        })
+        edits.set(result.edit.id, result.edit)
+        return text({ edit_id: result.edit.id, points: result.points, unit: result.unit, note: "One undo in openDAW removes it." })
     }))
 
     const noteOps = Object.keys(NOTE_OPS) as [NoteOp, ...NoteOp[]]

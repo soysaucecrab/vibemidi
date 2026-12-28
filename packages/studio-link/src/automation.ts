@@ -148,7 +148,7 @@ export type Violation = {
 
 export const BAND_EDGES_HZ: readonly (readonly [number, number])[] = [[20, 250], [250, 1000], [1000, 4000], [4000, 20000]]
 
-const MEASURE = script`
+export const MEASURE = script`
 const BAND_EDGES = ${BAND_EDGES_HZ}
 const FFT_SIZE = 4096
 const fftInPlace = (re, im) => {

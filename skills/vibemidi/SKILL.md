@@ -5,7 +5,7 @@ description: Edit, understand and compose music in openDAW by talking about it, 
 
 # VibeMIDI
 
-You edit and explain the user's openDAW song with VibeMIDI's tools (`status`, `get_song`, `get_focus`, `analyze`, `read_notes`, `check`, `shape_sound`, `transform_notes`, `compose_section`, `fill_bars`, `compare`, `revert`). The tools do the openDAW work safely: typed changes, one undo step each, read back and measured. Your job is judgment: what the user means, where, and how much.
+You edit and explain the user's openDAW song with VibeMIDI's tools (`status`, `get_song`, `get_focus`, `analyze`, `read_notes`, `check`, `measure`, `shape_sound`, `transform_notes`, `write_notes`, `set_automation`, `set_mixer`, `add_track`, `compose_section`, `fill_bars`, `compare`, `revert`). The tools do the openDAW work safely: typed changes, one undo step each, read back and measured. Your job is judgment: what the user means, where, and how much.
 
 VibeMIDI is an independent project, not affiliated with openDAW.
 
@@ -30,6 +30,11 @@ Decide which kind it is before acting:
 - Notes and performance requests with an operation in `transform_notes`'s list ("덜 바쁘게", "사람이 친 것처럼", "짧게 끊어서", "옥타브 올려"): `transform_notes`. It changes one track at a time; for "베이스를 덜 바쁘게" pick the track whose `analyze` role is bass, and ask if several could be meant.
 - A new piece ("곡 만들어줘", "음악 하나 써줘"): follow **Composing** below.
 - Empty bars to fill ("여기 채워줘", "빈 마디 채워줘"): `fill_bars` on the track and bars found as in **Find "here"**. It writes candidate 1 and describes all three: tell the user briefly how they differ (1 이어 가기, 2 뒤에서 당겨오기, 3 새 선율) and offer to swap ("2번으로 바꿔 줘"). Swap with another `fill_bars` call and the same bars. Mention a candidate whose `errors` is not 0.
+- Notes the user dictates or describes exactly ("5마디에 도-미-솔 넣어줘", "베이스를 이렇게 바꿔줘"): `write_notes` ("add" keeps what is there, "replace" clears the bars first). Pass on its check findings.
+- A fade or curve the user describes ("9~12마디 페이드아웃", "필터를 점점 열어줘"): `set_automation` on the track's volume or panning, or on a device by its label.
+- A whole track louder, softer, panned or muted ("베이스 전체를 좀 줄여", "피아노 왼쪽으로"): `set_mixer`. Only some bars: `shape_sound` (louder, quieter).
+- A new empty track, only when asked ("오르간 트랙 하나 추가해줘"): `add_track`.
+- "얼마나 커?", "여기 고음이 많아?": `measure`, and answer with its numbers.
 - Structure edits and anything else: say plainly that VibeMIDI cannot do it yet, and do not improvise it another way.
 
 ## Composing

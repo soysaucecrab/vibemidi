@@ -1,0 +1,109 @@
+// measure, set_mixer and add_track (SPEC 6.1).
+
+import { barLength, ppqnToSeconds } from "@vibemidi/music-core"
+import {
+    addTrackScript, INSTRUMENT_PATCHES, measureRangeScript, readMixerScript, readNotesScript, removeTrackScript, setMixerScript,
+    type AddTrackResult, type Levels, type MeasureRangeResult, type MixerState, type MixerUnit, type PatchName, type ReadNotesResult,
+    type RemoveTrackResult, type SetMixerResult, type Studio,
+} from "@vibemidi/studio-link"
+import { EditError, newEditId, SilentFailureError, type Edit } from "./shape-sound.ts"
+
+const withTask = async <T>(studio: Studio, title: string, work: () => Promise<T>): Promise<T> => {
+    await studio.endTask()
+    await studio.beginTask(title)
+    try {
+        return await work()
+    } finally {
+        await studio.endTask().catch(() => undefined)
+    }
+}
+
+const readUnit = async (studio: Studio, track: string): Promise<MixerState & { uuid: string }> => {
+    const state = await studio.runScript(readMixerScript(track)) as MixerUnit
+    await studio.endTask().catch(() => undefined)
+    if (state.count === 0) {throw new EditError(`No track named "${track}". Tracks: ${state.labels.join(", ")}`)}
+    if (state.count > 1 || state.unit === null) {throw new EditError(`${state.count} tracks are named "${track}". Rename one so the request is clear.`)}
+    return state.unit
+}
+
+export type MeasureRequest = { readonly fromBar: number; readonly toBar: number; readonly track?: string }
+export type MeasureResult = { readonly fromBar: number; readonly toBar: number; readonly track: string | null; readonly levels: Levels }
+
+/** Renders the bars (one track alone, or the mix) and measures them. Changes nothing. */
+export const measureRange = async (studio: Studio, request: MeasureRequest): Promise<MeasureResult> => {
+    if (request.toBar < request.fromBar) {throw new EditError("to_bar must not be before from_bar")}
+    const song = await studio.runScript(readNotesScript({ units: [], from: 0, to: 0, limit: 0 })) as ReadNotesResult
+    await studio.endTask().catch(() => undefined)
+    const bar = barLength([song.timeSignature.numerator, song.timeSignature.denominator])
+    const from = (request.fromBar - 1) * bar, to = request.toBar * bar
+    const solo = request.track === undefined ? null : (await readUnit(studio, request.track)).uuid
+    const result = await studio.runScript(measureRangeScript({
+        fromSeconds: ppqnToSeconds(from, song.bpm), toSeconds: ppqnToSeconds(to, song.bpm), renderUntil: to, soloUuid: solo,
+    }), { timeoutMs: 180_000 }) as MeasureRangeResult
+    await studio.endTask().catch(() => undefined)
+    return { fromBar: request.fromBar, toBar: request.toBar, track: request.track ?? null, levels: result.levels }
+}
+
+export type MixerRequest = { readonly track: string; readonly volume?: number; readonly panning?: number; readonly mute?: boolean }
+
+/** Sets a track's volume (dB), pan (-1..1) or mute, as one undo step, read back. */
+export const setMixer = async (studio: Studio, request: MixerRequest): Promise<{ edit: Edit; before: MixerState; after: MixerState }> => {
+    if (request.volume === undefined && request.panning === undefined && request.mute === undefined) {throw new EditError("Give volume, panning or mute")}
+    if (request.volume !== undefined && !(request.volume >= -96 && request.volume <= 6)) {throw new EditError("volume must be between -96 and 6 dB")}
+    if (request.panning !== undefined && !(request.panning >= -1 && request.panning <= 1)) {throw new EditError("panning must be between -1 and 1")}
+    const unit = await readUnit(studio, request.track)
+    const before: MixerState = { volume: unit.volume, panning: unit.panning, mute: unit.mute }
+    const set: Partial<MixerState> = {
+        ...(request.volume === undefined ? {} : { volume: request.volume }),
+        ...(request.panning === undefined ? {} : { panning: request.panning }),
+        ...(request.mute === undefined ? {} : { mute: request.mute }),
+    }
+    const after: MixerState = { ...before, ...set }
+    const title = `mixer ${request.track}`
+    await applyMixer(studio, `VibeMIDI: ${title}`, unit.uuid, before, set, request.track)
+    const edit: Edit = {
+        id: newEditId(), title, kind: "sound", range: { from: 0, to: 0, track: request.track },
+        ops: [{ op: "mixer.set", params: { uuid: unit.uuid, track: request.track, expect: before, set } }],
+        inverse: [{ op: "mixer.set", params: { uuid: unit.uuid, track: request.track, expect: after, set: before } }],
+    }
+    return { edit, before, after }
+}
+
+export const applyMixer = async (studio: Studio, title: string, uuid: string, expect: MixerState, set: Partial<MixerState>, track: string): Promise<void> => {
+    await withTask(studio, title, async () => {
+        const result = await studio.runScript(setMixerScript({ uuid, expect, set })) as SetMixerResult
+        if (!result.applied) {
+            throw new EditError(result.reason === "changed" ? `"${track}" was changed in the meantime. Nothing was changed; try again.` : `"${track}" is gone.`)
+        }
+    })
+    const back = await readUnit(studio, track)
+    const want = { ...expect, ...set }
+    if (Math.abs(back.volume - want.volume) > 1e-3 || Math.abs(back.panning - want.panning) > 1e-3 || back.mute !== want.mute) {
+        throw new SilentFailureError("openDAW did not apply the mixer change. Check the project and try again.", back)
+    }
+}
+
+export type AddTrackRequest = { readonly name: string; readonly instrument: PatchName }
+
+/** Adds an empty instrument track. Its inverse removes it again, only while nothing was put on it. */
+export const addTrack = async (studio: Studio, request: AddTrackRequest): Promise<{ edit: Edit; uuid: string }> => {
+    if (!(request.instrument in INSTRUMENT_PATCHES)) {throw new EditError(`Unknown instrument "${request.instrument}". Known: ${Object.keys(INSTRUMENT_PATCHES).join(", ")}`)}
+    const title = `add track ${request.name}`
+    const result = await withTask(studio, `VibeMIDI: ${title}`, async () => studio.runScript(addTrackScript({ label: request.name, patch: request.instrument })) as Promise<AddTrackResult>)
+    if (!result.added) {throw new EditError(`A track named "${request.name}" already exists.`)}
+    const back = await readUnit(studio, request.name)
+    if (back.uuid !== result.uuid) {throw new SilentFailureError("openDAW did not add the track. Check the project and try again.")}
+    const edit: Edit = {
+        id: newEditId(), title, kind: "structure", range: { from: 0, to: 0, track: request.name },
+        ops: [{ op: "track.add", params: { label: request.name, patch: request.instrument } }],
+        inverse: [{ op: "track.remove", params: { uuid: result.uuid, label: request.name } }],
+    }
+    return { edit, uuid: result.uuid }
+}
+
+export const removeTrack = async (studio: Studio, title: string, uuid: string, label: string): Promise<void> => {
+    const result = await withTask(studio, `VibeMIDI: revert ${title}`, async () => studio.runScript(removeTrackScript(uuid)) as Promise<RemoveTrackResult>)
+    if (!result.removed) {
+        throw new EditError(result.reason === "in-use" ? `Not reverted: "${label}" has music on it now. Delete it in openDAW if you mean to.` : `"${label}" is gone already.`)
+    }
+}
