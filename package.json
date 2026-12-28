@@ -14,7 +14,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
     "cli": "node --disable-warning=ExperimentalWarning packages/cli/src/main.ts",
-    "mcp": "node --disable-warning=ExperimentalWarning packages/mcp/src/main.ts"
+    "mcp": "node --disable-warning=ExperimentalWarning packages/mcp/src/main.ts",
+    "eval:fetch": "sh scripts/fetch-pop909-cl.sh"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,5 +1,6 @@
 import { StudioServer } from "@vibemidi/studio-link"
 import { EXIT_FAILED, EXIT_USAGE, parseArgs, runCommand, USAGE } from "./commands.ts"
+import { runEvalAnalysis } from "./eval.ts"
 
 const main = async (argv: readonly string[]): Promise<number> => {
     const out = (line: string) => process.stdout.write(`${line}\n`)
@@ -12,6 +13,15 @@ const main = async (argv: readonly string[]): Promise<number> => {
     if (!args.ok) {
         err(`${args.message}\n\n${USAGE}`)
         return EXIT_USAGE
+    }
+    if (args.evaluation !== undefined) {
+        try {
+            await runEvalAnalysis({ ...args.evaluation, out, err })
+            return 0
+        } catch (error) {
+            err(error instanceof Error ? error.message : String(error))
+            return EXIT_FAILED
+        }
     }
     const server = new StudioServer({ port: args.port })
     try {
@@ -27,6 +37,7 @@ const main = async (argv: readonly string[]): Promise<number> => {
     const onSignal = () => controller.abort()
     process.once("SIGINT", onSignal)
     try {
+        if (args.command === "eval-analysis") {return EXIT_USAGE}
         return await runCommand(args.command, {
             server, out, err, waitMs: args.waitMs, signal: controller.signal, ...(args.muffle ? { muffle: args.muffle } : {}),
         })

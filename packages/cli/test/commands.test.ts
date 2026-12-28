@@ -30,7 +30,7 @@ afterEach(async () => {
 })
 
 const run = async (
-    command: CommandName, options: FakeStudioOptions | null, waitMs = 2000, extra: Partial<Parameters<typeof runCommand>[1]> = {},
+    command: Exclude<CommandName, "eval-analysis">, options: FakeStudioOptions | null, waitMs = 2000, extra: Partial<Parameters<typeof runCommand>[1]> = {},
 ): Promise<number> => {
     const running = runCommand(command, {
         server,

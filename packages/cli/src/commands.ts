@@ -23,7 +23,7 @@ export const EXIT_FAILED = 1
 export const EXIT_TOOLS_CHANGED = 2
 export const EXIT_USAGE = 64
 
-export const COMMANDS = ["context", "probe", "muffle", "shape", "recipe-check", "revamp-bands", "demo", "revamp-order", "automation-test", "drop-test"] as const
+export const COMMANDS = ["context", "probe", "muffle", "shape", "recipe-check", "revamp-bands", "eval-analysis", "demo", "revamp-order", "automation-test", "drop-test"] as const
 export type CommandName = (typeof COMMANDS)[number]
 
 export const isCommand = (value: string): value is CommandName => (COMMANDS as readonly string[]).includes(value)
@@ -38,6 +38,7 @@ Commands:
   recipe-check     Apply and revert every recipe on --track/--from/--to, and report what was measured
   demo             Put "Lead" and "Stereo Lead" arpeggios on an empty or fixture-only project
   revamp-bands     Read every band of the Revamp devices on --track (read-only)
+  eval-analysis    Score key and chord analysis on POP909-CL MIDI files: --data <folder> [--count 20] (no openDAW needed)
   revamp-order     Measure the Revamp low-pass slope for order 0..3 in a throwaway project
   automation-test  Measure automation outside its region in a throwaway project
   drop-test        Check whether openDAW drops a script's change when the studio changed meanwhile (edits Lead: undo after)
@@ -103,7 +104,7 @@ const closeTask = async (studio: Studio, deps: CommandDeps): Promise<void> => {
     }
 }
 
-const run: Record<CommandName, (studio: Studio, deps: CommandDeps) => Promise<unknown>> = {
+const run: Record<Exclude<CommandName, "eval-analysis">, (studio: Studio, deps: CommandDeps) => Promise<unknown>> = {
     context: studio => studio.getContext(),
     probe: async studio => {
         await studio.beginTask("VibeMIDI: reading the project")
@@ -245,7 +246,7 @@ export const summarizeRevampOrder = (result: RevampOrderResult): string[] => {
     return lines
 }
 
-export const runCommand = async (command: CommandName, deps: CommandDeps): Promise<number> => {
+export const runCommand = async (command: Exclude<CommandName, "eval-analysis">, deps: CommandDeps): Promise<number> => {
     try {
         if (await awaitStudio(deps) === null) {return EXIT_TOOLS_CHANGED}
         const studio = new Studio(deps.server)
@@ -276,10 +277,11 @@ export type ParsedArgs =
         readonly port: number
         readonly waitMs: number
         readonly muffle?: MuffleOptions
+        readonly evaluation?: { readonly dir: string; readonly count: number }
     }
     | { readonly ok: false; readonly message: string }
 
-const VALUE_FLAGS = new Set(["--port", "--wait", "--from", "--to", "--track", "--amount", "--recipe"])
+const VALUE_FLAGS = new Set(["--port", "--wait", "--from", "--to", "--track", "--amount", "--recipe", "--data", "--count"])
 const BOOLEAN_FLAGS = new Set(["--no-measure"])
 
 const wholeNumber = (flag: string, raw: string | undefined, min: number, max = Number.MAX_SAFE_INTEGER): number | string => {
@@ -311,6 +313,13 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
     if (typeof port === "string") {return { ok: false, message: port }}
     if (typeof wait === "string") {return { ok: false, message: wait }}
     const base = { ok: true as const, command, port, waitMs: wait * 1000 }
+    if (command === "eval-analysis") {
+        const dir = values.get("--data")
+        const count = wholeNumber("--count", values.get("--count") ?? "20", 1)
+        if (dir === undefined) {return { ok: false, message: "eval-analysis needs --data <folder of .mid files>" }}
+        if (typeof count === "string") {return { ok: false, message: count }}
+        return { ...base, evaluation: { dir, count } }
+    }
     if (command === "revamp-bands") {
         const track = values.get("--track")
         return track === undefined ? { ok: false, message: "revamp-bands needs --track" }
