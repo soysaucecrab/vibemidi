@@ -5,13 +5,13 @@ import {
     barStart,
     beats,
     findEntry,
+    moveValue,
     parseVocab,
     ppqnToSeconds,
     resolveAmount,
     segments,
     simplify,
     splice,
-    sweepCutoff,
     valueAt,
     VOCAB,
     type Curve,
@@ -133,25 +133,54 @@ describe("curve", () => {
 })
 
 describe("vocab", () => {
-    it("has unique ids and sane entries", () => {
+    it("has unique ids, titles and sane entries", () => {
+        expect(VOCAB.length).toBeGreaterThanOrEqual(10)
         expect(new Set(VOCAB.map(entry => entry.id)).size).toBe(VOCAB.length)
+        expect(new Set(VOCAB.map(entry => entry.title)).size).toBe(VOCAB.length)
         for (const entry of VOCAB) {
             const [min, max] = entry.amountRange
             expect(min).toBeLessThanOrEqual(entry.defaultAmount)
             expect(entry.defaultAmount).toBeLessThanOrEqual(max)
-            expect(entry.expressions.ko?.length).toBeGreaterThan(0)
+            expect(entry.expressions.ko?.length, entry.id).toBeGreaterThan(0)
+            expect(entry.expressions.en?.length, entry.id).toBeGreaterThan(0)
+        }
+    })
+
+    it("gives every Korean expression to one entry only", () => {
+        const owners = new Map<string, string>()
+        for (const entry of VOCAB) {
+            for (const word of entry.expressions.ko ?? []) {
+                expect(owners.get(word), `${word} in ${entry.id} and ${owners.get(word)}`).toBeUndefined()
+                owners.set(word, entry.id)
+            }
+        }
+    })
+
+    it("moves away from rest at every amount, in one direction", () => {
+        for (const entry of VOCAB) {
+            for (const move of entry.recipe.moves) {
+                const a = moveValue(move, 0) - move.rest
+                const b = moveValue(move, 1) - move.rest
+                expect(Math.sign(a), `${entry.id} ${move.parameter}`).toBe(Math.sign(b))
+                expect(Math.abs(b), `${entry.id} ${move.parameter}`).toBeGreaterThan(Math.abs(a))
+            }
         }
     })
 
     it("maps muffle amounts to cutoffs around 700 Hz", () => {
-        const muffle = findEntry("muffle")
-        expect(muffle).not.toBeNull()
-        const recipe = muffle!.recipe
-        expect(sweepCutoff(recipe, 0)).toBeCloseTo(3000)
-        expect(sweepCutoff(recipe, 1)).toBeCloseTo(400)
-        const atDefault = sweepCutoff(recipe, muffle!.defaultAmount)
+        const muffle = findEntry("muffle")!
+        const [move] = muffle.recipe.moves
+        expect(moveValue(move!, 0)).toBeCloseTo(3000)
+        expect(moveValue(move!, 1)).toBeCloseTo(400)
+        const atDefault = moveValue(move!, muffle.defaultAmount)
         expect(atDefault).toBeGreaterThan(600)
         expect(atDefault).toBeLessThan(850)
+    })
+
+    it("interpolates linear moves linearly and clamps the amount", () => {
+        const move = { device: 0, parameter: "x", rest: 0, atAmount0: -3, atAmount1: -12, scale: "linear" as const }
+        expect(moveValue(move, 0.5)).toBe(-7.5)
+        expect(moveValue(move, 2)).toBe(-12)
     })
 
     it("clamps amounts", () => {
@@ -170,26 +199,43 @@ describe("vocab", () => {
 describe("parseVocab", () => {
     const valid = {
         id: "x",
+        title: "X",
         kind: "sound",
         expressions: { ko: ["x"] },
-        recipe: { type: "lowpass-sweep", cutoffHz: { atAmount0: 3000, atAmount1: 400 }, openHz: 20000, order: 1, fadeBeats: 1 },
+        recipe: {
+            type: "automation",
+            fadeBeats: 1,
+            devices: [{ key: "Revamp", props: {} }],
+            moves: [{ device: 0, parameter: "lowPass.frequency", rest: 20000, atAmount0: 3000, atAmount1: 400, scale: "log" }],
+            expect: [{ metric: "band", band: 3, direction: "down" }],
+        },
         defaultAmount: 0.5,
         amountRange: [0, 1],
     }
+    const withRecipe = (recipe: Record<string, unknown>) => [{ ...valid, recipe: { ...valid.recipe, ...recipe } }]
+    const move = valid.recipe.moves[0]!
 
     it("accepts a valid entry", () => {
-        expect(parseVocab([valid])[0]?.id).toBe("x")
+        expect(parseVocab([valid])[0]?.recipe.moves[0]?.scale).toBe("log")
     })
 
     it.each([
         ["a non-array", null],
-        ["a missing id", [{ ...valid, id: "" }]],
+        ["a bad id", [{ ...valid, id: "Bad Id" }]],
+        ["a missing title", [{ ...valid, title: "" }]],
         ["an unknown kind", [{ ...valid, kind: "vibe" }]],
-        ["a bad order", [{ ...valid, recipe: { ...valid.recipe, order: 4 } }]],
-        ["an unknown recipe", [{ ...valid, recipe: { type: "magic" } }]],
+        ["an unknown recipe", withRecipe({ type: "magic" })],
+        ["no devices", withRecipe({ devices: [] })],
+        ["a move on a missing device", withRecipe({ moves: [{ ...move, device: 3 }] })],
+        ["a device without moves", withRecipe({ devices: [{ key: "Revamp" }, { key: "Reverb" }] })],
+        ["two moves on one parameter", withRecipe({ moves: [move, move] })],
+        ["a log move through zero", withRecipe({ moves: [{ ...move, atAmount1: 0 }] })],
+        ["a bad scale", withRecipe({ moves: [{ ...move, scale: "cubic" }] })],
+        ["a bad expectation", withRecipe({ expect: [{ metric: "band", band: 7, direction: "up" }] })],
         ["a default outside the range", [{ ...valid, defaultAmount: 2 }]],
-        ["a reversed range", [{ ...valid, amountRange: [1, 0] }]],
-        ["non-string words", [{ ...valid, expressions: { ko: [1] } }]],
+        ["a range past 1", [{ ...valid, amountRange: [0, 2] }]],
+        ["empty word lists", [{ ...valid, expressions: { ko: [] } }]],
+        ["duplicate ids", [valid, valid]],
     ])("rejects %s", (_label, raw) => {
         expect(() => parseVocab(raw)).toThrow(TypeError)
     })

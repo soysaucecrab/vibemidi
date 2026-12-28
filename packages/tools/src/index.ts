@@ -1,3 +1,14 @@
 export * from "./focus.ts"
 export * from "./shape-sound.ts"
-export { planMeasure, planSweep, PlanError, revampHz, type MeasureOptions, type SweepPlan, type SweepRequest } from "./sweep-plan.ts"
+export {
+    deviceLabels,
+    planLane,
+    planMeasure,
+    planRecipe,
+    PlanError,
+    recipeRefs,
+    type Change,
+    type MeasureOptions,
+    type RecipePlan,
+    type RecipeRequest,
+} from "./recipe-plan.ts"

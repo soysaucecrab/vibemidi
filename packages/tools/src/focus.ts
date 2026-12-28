@@ -86,23 +86,27 @@ export const getSong = async (studio: Studio): Promise<SongSummary> => {
 }
 
 /**
- * Before/after listening for a sound edit: switches the edit's effect off ("before") or on ("after").
- * The effect holds every edit of the same kind on that track, so they switch together.
+ * Before/after listening for a sound edit: switches the edit's devices off ("before") or on ("after").
+ * A recipe's device holds every edit of that recipe on the track, so they switch together.
  */
-export const compareEdit = async (studio: Studio, edit: Edit, state: "before" | "after"): Promise<DeviceState> => {
-    const uuid = edit.targets?.effectUuid
-    if (uuid === undefined) {throw new EditError("This edit has nothing to switch for comparison")}
+export const compareEdit = async (studio: Studio, edit: Edit, state: "before" | "after"): Promise<DeviceState[]> => {
+    const uuids = edit.targets?.deviceUuids ?? []
+    if (uuids.length === 0) {throw new EditError("This edit has nothing to switch for comparison")}
     const enabled = state === "after"
     await studio.endTask()
     await studio.beginTask(`VibeMIDI: compare ${edit.title} (${state})`)
     try {
-        const result = await studio.runScript(setDeviceEnabledScript(uuid, enabled)) as { found: boolean }
-        if (!result.found) {throw new EditError("The effect of this edit is gone. Was it removed or undone?")}
-        const { device } = await studio.runScript(readDeviceScript(uuid)) as { device: DeviceState }
-        if (device === null || device.enabled !== enabled) {
-            throw new SilentFailureError("openDAW did not switch the effect. Nothing was changed; try again.")
+        const devices: DeviceState[] = []
+        for (const uuid of uuids) {
+            const result = await studio.runScript(setDeviceEnabledScript(uuid, enabled)) as { found: boolean }
+            if (!result.found) {throw new EditError("A device of this edit is gone. Was it removed or undone?")}
+            const { device } = await studio.runScript(readDeviceScript(uuid)) as { device: DeviceState }
+            if (device === null || device.enabled !== enabled) {
+                throw new SilentFailureError("openDAW did not switch the effect. Try again.")
+            }
+            devices.push(device)
         }
-        return device
+        return devices
     } finally {
         await studio.endTask().catch(() => undefined)
     }

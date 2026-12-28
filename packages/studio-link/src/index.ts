@@ -1,6 +1,6 @@
 export * from "./errors.ts"
 export * from "./focus.ts"
-export * from "./lane.ts"
+export * from "./automation.ts"
 export * from "./parameters.ts"
 export * from "./protocol.ts"
 export {

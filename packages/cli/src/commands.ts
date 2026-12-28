@@ -1,4 +1,5 @@
-import { EditError, shapeSound } from "@vibemidi/tools"
+import { describeChanges, EditError, shapeSound } from "@vibemidi/tools"
+import { VOCAB } from "@vibemidi/music-core"
 import {
     automationExperimentScript,
     demoSongScript,
@@ -21,7 +22,7 @@ export const EXIT_FAILED = 1
 export const EXIT_TOOLS_CHANGED = 2
 export const EXIT_USAGE = 64
 
-export const COMMANDS = ["context", "probe", "muffle", "demo", "revamp-order", "automation-test", "drop-test"] as const
+export const COMMANDS = ["context", "probe", "muffle", "shape", "demo", "revamp-order", "automation-test", "drop-test"] as const
 export type CommandName = (typeof COMMANDS)[number]
 
 export const isCommand = (value: string): value is CommandName => (COMMANDS as readonly string[]).includes(value)
@@ -32,6 +33,7 @@ Commands:
   context          Print get_context
   probe            Run a read-only script that lists the project's units
   muffle           Muffle bars of one track: --track <name> --from <bar> --to <bar> [--amount 0..1] [--no-measure]
+  shape            Like muffle with any recipe: --recipe <id> (see the list below) and the same options
   demo             Put a "Lead" arpeggio on an empty project (development fixture)
   revamp-order     Measure the Revamp low-pass slope for order 0..3 in a throwaway project
   automation-test  Measure automation outside its region in a throwaway project
@@ -39,7 +41,9 @@ Commands:
 
 Options:
   --port    Port to listen on (default 8790, the port openDAW's Local Relay uses)
-  --wait    Seconds to wait for openDAW to connect (default 300)`
+  --wait    Seconds to wait for openDAW to connect (default 300)
+
+Recipes: ${VOCAB.map(entry => entry.id).join(", ")}`
 
 export type Output = {
     readonly out: (line: string) => void
@@ -50,6 +54,7 @@ export type Output = {
 const SILENT_DB = -80
 
 export type MuffleOptions = {
+    readonly recipe: string
     readonly track: string
     readonly fromBar: number
     readonly toBar: number
@@ -99,6 +104,7 @@ const run: Record<CommandName, (studio: Studio, deps: CommandDeps) => Promise<un
         await studio.beginTask("VibeMIDI: reading the project")
         return studio.runScript(probeScript())
     },
+    shape: async (studio, deps) => run.muffle(studio, deps),
     muffle: async (studio, deps) => {
         const options = deps.muffle
         if (options === undefined) {throw new EditError("muffle needs --track, --from and --to")}
@@ -106,12 +112,12 @@ const run: Record<CommandName, (studio: Studio, deps: CommandDeps) => Promise<un
             track: options.track,
             fromBar: options.fromBar,
             toBar: options.toBar,
-            recipe: "muffle",
+            recipe: options.recipe,
             measure: options.measure,
             ...(options.amount === undefined ? {} : { amount: options.amount }),
         })
-        deps.err(`Muffled ${options.track} bars ${options.fromBar}-${options.toBar}: low-pass at ${Math.round(result.cutoffHz)} Hz `
-            + `(amount ${result.amount}), ${result.regions.length} automation region(s). One undo in openDAW removes it.`)
+        deps.err(`${options.recipe} on ${options.track} bars ${options.fromBar}-${options.toBar} (amount ${result.amount}): `
+            + `${describeChanges(result.changes)}. One undo in openDAW removes it.`)
         for (const segment of result.measurement ?? []) {
             const { before, after } = segment
             const delta = before.bandsDb === null || after.bandsDb === null ? "no audio" : after.bandsDb.map((level, i) => {
@@ -218,7 +224,7 @@ export type ParsedArgs =
     }
     | { readonly ok: false; readonly message: string }
 
-const VALUE_FLAGS = new Set(["--port", "--wait", "--from", "--to", "--track", "--amount"])
+const VALUE_FLAGS = new Set(["--port", "--wait", "--from", "--to", "--track", "--amount", "--recipe"])
 const BOOLEAN_FLAGS = new Set(["--no-measure"])
 
 const wholeNumber = (flag: string, raw: string | undefined, min: number, max = Number.MAX_SAFE_INTEGER): number | string => {
@@ -250,10 +256,14 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
     if (typeof port === "string") {return { ok: false, message: port }}
     if (typeof wait === "string") {return { ok: false, message: wait }}
     const base = { ok: true as const, command, port, waitMs: wait * 1000 }
-    if (command !== "muffle") {
+    if (command !== "muffle" && command !== "shape") {
         const stray = [...values.keys(), ...flags].find(flag => !["--port", "--wait"].includes(flag))
-        return stray === undefined ? base : { ok: false, message: `${stray} only applies to muffle` }
+        return stray === undefined ? base : { ok: false, message: `${stray} only applies to muffle and shape` }
     }
+    const recipe = command === "muffle" ? "muffle" : values.get("--recipe")
+    if (recipe === undefined) {return { ok: false, message: "shape needs --recipe <id>" }}
+    if (!VOCAB.some(entry => entry.id === recipe)) {return { ok: false, message: `Unknown recipe ${recipe}. Recipes: ${VOCAB.map(e => e.id).join(", ")}` }}
+    if (command === "muffle" && values.has("--recipe")) {return { ok: false, message: "--recipe only applies to shape" }}
     const track = values.get("--track")
     if (track === undefined || track.trim() === "") {return { ok: false, message: "muffle needs --track <name>" }}
     const fromBar = wholeNumber("--from", values.get("--from"), 1)
@@ -266,6 +276,6 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
     if (amount !== undefined && !(amount >= 0 && amount <= 1)) {return { ok: false, message: "--amount must be between 0 and 1" }}
     return {
         ...base,
-        muffle: { track, fromBar, toBar, measure: !flags.has("--no-measure"), ...(amount === undefined ? {} : { amount }) },
+        muffle: { recipe, track, fromBar, toBar, measure: !flags.has("--no-measure"), ...(amount === undefined ? {} : { amount }) },
     }
 }

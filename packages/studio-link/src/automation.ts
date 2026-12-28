@@ -1,6 +1,6 @@
-// Templates for one automation lane on an effect VibeMIDI owns: read it, apply a planned change (with optional
-// before/after measurement), read objects back, and revert. Plans are computed in TypeScript; these scripts only
-// execute them and refuse when the project no longer matches what the plan was based on.
+// Templates for automation lanes on devices VibeMIDI owns: read them, apply a planned change across several devices
+// and lanes in one script (with optional before/after measurement), read regions back, and revert. Plans are made
+// in TypeScript; these scripts only execute them and refuse when the project no longer matches what was read.
 
 import { script, type StudioScript } from "./scripts.ts"
 
@@ -27,7 +27,10 @@ export type EffectState = {
     readonly enabled: boolean
 }
 
-export type LaneState = {
+export type DeviceRef = { readonly key: string; readonly label: string }
+export type LaneRef = { readonly device: number; readonly parameter: string }
+
+export type AutomationState = {
     readonly bpm: number
     readonly timeSignature: { readonly numerator: number; readonly denominator: number }
     readonly duration: number
@@ -36,17 +39,16 @@ export type LaneState = {
     readonly unitCount: number
     readonly labels: readonly string[]
     readonly unit: { readonly uuid: string; readonly kind: string } | null
-    /** How many effects of the requested key carry the requested label on that unit */
-    readonly effectCount: number
-    readonly effect: EffectState | null
-    readonly track: { readonly uuid: string; readonly regions: readonly RegionSnapshot[] } | null
+    /** Per requested device: how many effects match key and label, and the one if exactly one does */
+    readonly devices: readonly { readonly count: number; readonly state: EffectState | null }[]
+    /** Per requested lane: its track and regions, if the device and the lane exist */
+    readonly lanes: readonly { readonly trackUuid: string | null; readonly regions: readonly RegionSnapshot[] }[]
 }
 
-export type ReadLaneParams = {
+export type ReadAutomationParams = {
     readonly unitLabel: string
-    readonly effectKey: string
-    readonly effectLabel: string
-    readonly parameter: string
+    readonly devices: readonly DeviceRef[]
+    readonly lanes: readonly LaneRef[]
 }
 
 const SNAPSHOT = script`
@@ -66,8 +68,8 @@ const sameRegion = (region, snapshot) =>
     && region.events.every((event, i) => event.position === snapshot.events[i].position
         && Math.abs(event.value - snapshot.events[i].value) < 1e-5)`
 
-/** Read-only. Describes the song and the lane, if the effect and the lane exist yet. */
-export const readLaneScript = (params: ReadLaneParams): StudioScript => script`
+/** Read-only. Describes the song, the unit, the requested devices and their lanes. */
+export const readAutomationScript = (params: ReadAutomationParams): StudioScript => script`
 const P = ${params}
 ${SNAPSHOT}
 const project = await openDAW.getProject()
@@ -80,19 +82,25 @@ const base = {
     tempoChanges: Boolean(tempo && tempo.enabled && tempo.events.length > 0),
     unitCount: units.length,
     labels: project.audioUnits.map(unit => unit.label),
-    unit: null, effectCount: 0, effect: null, track: null
+    unit: null,
+    devices: P.devices.map(() => ({count: 0, state: null})),
+    lanes: P.lanes.map(() => ({trackUuid: null, regions: []}))
 }
 if (units.length !== 1) {return base}
 const unit = units[0]
-const effects = unit.audioEffects.filter(effect => effect.key === P.effectKey && effect.label === P.effectLabel)
-const effect = effects.length === 1 ? effects[0] : null
-const track = effect === null ? null : unit.valueTrack(effect, P.parameter)
+const found = P.devices.map(ref => unit.audioEffects.filter(effect => effect.key === ref.key && effect.label === ref.label))
 return {
     ...base,
     unit: {uuid: unit.uuid, kind: unit.kind},
-    effectCount: effects.length,
-    effect: effect === null ? null : {uuid: effect.uuid, key: effect.key, label: effect.label, enabled: effect.enabled},
-    track: track === null ? null : {uuid: track.uuid, regions: track.regions.map(snapshotRegion)}
+    devices: found.map(list => ({
+        count: list.length,
+        state: list.length === 1 ? {uuid: list[0].uuid, key: list[0].key, label: list[0].label, enabled: list[0].enabled} : null
+    })),
+    lanes: P.lanes.map(lane => {
+        const list = found[lane.device]
+        const track = list.length === 1 ? unit.valueTrack(list[0], lane.parameter) : null
+        return track === null ? {trackUuid: null, regions: []} : {trackUuid: track.uuid, regions: track.regions.map(snapshotRegion)}
+    })
 }`
 
 export type MeasureSegment = {
@@ -117,13 +125,21 @@ export type Levels = {
     readonly seconds: number
     readonly rmsDb: number | null
     readonly peakDb: number | null
-    /** Power in 20-250, 250-1k, 1k-4k, 4k-20k Hz, dB relative to a common reference */
+    /** Power in 20-250, 250-1k, 1k-4k, 4k-20k Hz of the mono sum, dB relative to a common reference */
     readonly bandsDb: readonly number[] | null
+    /** Power of the side signal (L-R)/2, dB on the same scale as rmsDb. Null for mono renders */
+    readonly sideDb: number | null
 }
 
 export type SegmentMeasurement = MeasureSegment & { readonly before: Levels; readonly after: Levels }
 
-export type Violation = { readonly segment: string; readonly band: number; readonly before: number; readonly after: number }
+/** metric: a band index 0..3, or "side" for the stereo side signal */
+export type Violation = {
+    readonly segment: string
+    readonly metric: number | "side"
+    readonly before: number
+    readonly after: number
+}
 
 export const BAND_EDGES_HZ: readonly (readonly [number, number])[] = [[20, 250], [250, 1000], [1000, 4000], [4000, 20000]]
 
@@ -161,16 +177,21 @@ const toDb = power => Math.round(1000 * Math.log10(power + 1e-20)) / 100
 const measureAudio = (audio, fromSeconds, toSeconds) => {
     const rate = audio.sampleRate, channels = audio.frames, length = channels[0].length
     const start = Math.max(0, Math.floor(fromSeconds * rate)), end = Math.min(length, Math.floor(toSeconds * rate))
+    const stereo = channels.length >= 2
     const mono = i => {
         let sum = 0
         for (const channel of channels) {sum += channel[i]}
         return sum / channels.length
     }
-    let energy = 0, peak = 0
+    let energy = 0, side = 0, peak = 0
     for (let i = start; i < end; i++) {
         const v = mono(i)
         energy += v * v
         peak = Math.max(peak, Math.abs(v))
+        if (stereo) {
+            const s = (channels[0][i] - channels[1][i]) / 2
+            side += s * s
+        }
     }
     const count = Math.max(0, end - start)
     const bands = BAND_EDGES.map(() => 0)
@@ -195,60 +216,67 @@ const measureAudio = (audio, fromSeconds, toSeconds) => {
         seconds: count / rate,
         rmsDb: count > 0 ? toDb(energy / count) : null,
         peakDb: count > 0 ? toDb(peak * peak) : null,
-        bandsDb: blocks > 0 ? bands.map(power => toDb(power / norm)) : null
+        bandsDb: blocks > 0 ? bands.map(power => toDb(power / norm)) : null,
+        sideDb: stereo && count > 0 ? toDb(side / count) : null
     }
 }
 const findViolations = (plan, before, after) => {
     const out = []
+    const check = (segment, metric, a, b) => {
+        if (Math.max(a, b) < plan.floorDb) {return}
+        if (Math.abs(b - a) > plan.toleranceDb) {out.push({segment: segment.name, metric, before: a, after: b})}
+    }
     plan.segments.forEach((segment, s) => {
         if (!segment.guard) {return}
-        const a = before[s].bandsDb, b = after[s].bandsDb
-        if (a === null || b === null) {return}
-        a.forEach((level, band) => {
-            if (Math.max(level, b[band]) < plan.floorDb) {return}
-            if (Math.abs(b[band] - level) > plan.toleranceDb) {
-                out.push({segment: segment.name, band, before: level, after: b[band]})
-            }
-        })
+        const a = before[s], b = after[s]
+        if (a.bandsDb !== null && b.bandsDb !== null) {a.bandsDb.forEach((level, band) => check(segment, band, level, b.bandsDb[band]))}
+        if (a.sideDb !== null && b.sideDb !== null) {check(segment, "side", a.sideDb, b.sideDb)}
     })
     return out
 }`
 
-export type ApplyLaneParams = {
-    readonly unitUuid: string
-    readonly effect: {
-        /** null creates the effect */
-        readonly uuid: string | null
-        readonly key: string
-        readonly props: Readonly<Record<string, unknown>>
-    }
+export type ApplyDevice = {
+    /** null creates the device */
+    readonly uuid: string | null
+    readonly key: string
+    /** Initial values when created (label included) */
+    readonly props: Readonly<Record<string, unknown>>
+}
+
+export type ApplyLane = {
+    readonly device: number
     readonly parameter: string
-    /** null finds or creates the lane on the effect */
+    /** null finds or creates the lane on the device */
     readonly trackUuid: string | null
     /** Regions to remove. Each must still match its snapshot, or nothing is applied */
     readonly remove: readonly RegionSnapshot[]
     readonly add: readonly RegionSpec[]
+}
+
+export type ApplyAutomationParams = {
+    readonly unitUuid: string
+    readonly devices: readonly ApplyDevice[]
+    readonly lanes: readonly ApplyLane[]
     readonly measure: MeasurePlan | null
 }
 
-export type ApplyLaneResult =
+export type ApplyAutomationResult =
     | {
         readonly applied: true
-        readonly effect: { readonly uuid: string; readonly created: boolean }
-        readonly track: { readonly uuid: string; readonly created: boolean }
-        readonly added: readonly string[]
+        readonly devices: readonly { readonly uuid: string; readonly created: boolean }[]
+        readonly lanes: readonly { readonly trackUuid: string; readonly created: boolean; readonly added: readonly string[] }[]
         readonly measurement: readonly SegmentMeasurement[] | null
     }
     | {
         readonly applied: false
-        readonly reason: "unit-missing" | "effect-missing" | "track-missing" | "changed" | "outside-changed"
+        readonly reason: "unit-missing" | "device-missing" | "track-missing" | "changed" | "outside-changed"
         readonly uuid?: string
         readonly measurement?: readonly SegmentMeasurement[]
         readonly violations?: readonly Violation[]
     }
 
-/** Applies a planned lane change in one script and opens it in the studio, unless a guard fails. */
-export const applyLaneScript = (params: ApplyLaneParams): StudioScript => script`
+/** Applies a planned change in one script and opens it in the studio, unless a guard fails. */
+export const applyAutomationScript = (params: ApplyAutomationParams): StudioScript => script`
 const P = ${params}
 ${SNAPSHOT}
 ${MEASURE}
@@ -256,10 +284,26 @@ const project = await openDAW.getProject()
 const unit = project.findByUuid(P.unitUuid)
 if (!unit) {return {applied: false, reason: "unit-missing"}}
 const doomed = []
-for (const snapshot of P.remove) {
-    const region = project.findByUuid(snapshot.uuid)
-    if (!region || !sameRegion(region, snapshot)) {return {applied: false, reason: "changed", uuid: snapshot.uuid}}
-    doomed.push(region)
+for (const lane of P.lanes) {
+    for (const snapshot of lane.remove) {
+        const region = project.findByUuid(snapshot.uuid)
+        if (!region || !sameRegion(region, snapshot)) {return {applied: false, reason: "changed", uuid: snapshot.uuid}}
+        doomed.push(region)
+    }
+}
+const existing = []
+for (const device of P.devices) {
+    if (device.uuid === null) {existing.push(null); continue}
+    const found = project.findByUuid(device.uuid)
+    if (!found) {return {applied: false, reason: "device-missing", uuid: device.uuid}}
+    existing.push(found)
+}
+const tracks = []
+for (const lane of P.lanes) {
+    if (lane.trackUuid === null) {tracks.push(null); continue}
+    const found = project.findByUuid(lane.trackUuid)
+    if (!found) {return {applied: false, reason: "track-missing", uuid: lane.trackUuid}}
+    tracks.push(found)
 }
 const songDuration = project.duration
 const render = async () => {
@@ -275,27 +319,21 @@ if (P.measure) {
     const audio = await render()
     before = P.measure.segments.map(s => measureAudio(audio, s.from, s.to))
 }
-let effect = null
-if (P.effect.uuid !== null) {
-    effect = project.findByUuid(P.effect.uuid)
-    if (!effect) {return {applied: false, reason: "effect-missing"}}
-}
-const createdEffect = effect === null
-if (effect === null) {effect = unit.addAudioEffect(P.effect.key, P.effect.props)}
-let track = null
-if (P.trackUuid !== null) {
-    track = project.findByUuid(P.trackUuid)
-    if (!track) {return {applied: false, reason: "track-missing"}}
-} else {
-    track = unit.valueTrack(effect, P.parameter)
-}
-const createdTrack = track === null
-if (track === null) {track = unit.addValueTrack(effect, P.parameter)}
+const devices = P.devices.map((device, i) => existing[i] === null
+    ? {effect: unit.addAudioEffect(device.key, device.props), created: true}
+    : {effect: existing[i], created: false})
 for (const region of doomed) {region.remove()}
-const added = P.add.map(spec => {
-    const region = track.addRegion({position: spec.position, duration: spec.duration, loopDuration: spec.duration, label: spec.label})
-    region.addEvents(spec.events)
-    return region.uuid
+const lanes = P.lanes.map((lane, i) => {
+    const effect = devices[lane.device].effect
+    let track = tracks[i] ?? unit.valueTrack(effect, lane.parameter)
+    const created = track === null
+    if (created) {track = unit.addValueTrack(effect, lane.parameter)}
+    const added = lane.add.map(spec => {
+        const region = track.addRegion({position: spec.position, duration: spec.duration, loopDuration: spec.duration, label: spec.label})
+        region.addEvents(spec.events)
+        return region.uuid
+    })
+    return {trackUuid: track.uuid, created, added}
 })
 let measurement = null
 if (P.measure) {
@@ -308,9 +346,8 @@ if (P.measure) {
 project.openInStudio()
 return {
     applied: true,
-    effect: {uuid: effect.uuid, created: createdEffect},
-    track: {uuid: track.uuid, created: createdTrack},
-    added,
+    devices: devices.map(d => ({uuid: d.effect.uuid, created: d.created})),
+    lanes,
     measurement
 }`
 
@@ -326,61 +363,70 @@ return {regions: UUIDS.map(uuid => {
     return region ? snapshotRegion(region) : null
 })}`
 
-export type RevertLaneParams = {
+export type RevertLane = {
     readonly trackUuid: string
     /** Regions VibeMIDI added. Each must still match, or nothing is reverted */
     readonly remove: readonly RegionSnapshot[]
     /** Regions VibeMIDI removed, put back on the track */
     readonly restore: readonly RegionSpec[]
     readonly removeTrackIfEmpty: boolean
-    /** Effect VibeMIDI created: removed when no automation lane targets it any more */
-    readonly removeEffectUuid: string | null
 }
 
-export type RevertLaneResult =
+export type RevertAutomationParams = {
+    readonly lanes: readonly RevertLane[]
+    /** Devices VibeMIDI created: each is removed when no automation lane targets it any more */
+    readonly removeDevices: readonly string[]
+}
+
+export type RevertAutomationResult =
     | {
         readonly reverted: true
-        /** Uuids of the regions actually removed (a region may have come back under a new uuid) */
-        readonly removed: readonly string[]
-        readonly restored: readonly string[]
-        readonly removedTrack: boolean
-        readonly removedEffect: boolean
+        /** Per lane: uuids actually removed (a region may have come back under a new uuid), and restored */
+        readonly lanes: readonly { readonly removed: readonly string[]; readonly restored: readonly string[]; readonly removedTrack: boolean }[]
+        readonly removedDevices: readonly string[]
     }
     | { readonly reverted: false; readonly reason: "track-missing" | "changed"; readonly uuid?: string }
 
-/** Undoes a lane change if nobody touched the result since. */
-export const revertLaneScript = (params: RevertLaneParams): StudioScript => script`
+/** Undoes a change if nobody touched its result since. Checks everything before changing anything. */
+export const revertAutomationScript = (params: RevertAutomationParams): StudioScript => script`
 const P = ${params}
 ${SNAPSHOT}
 const project = await openDAW.getProject()
-const track = project.findByUuid(P.trackUuid)
-if (!track) {return {reverted: false, reason: "track-missing"}}
-const doomed = []
-for (const snapshot of P.remove) {
-    // A later revert may have put the region back under a new uuid: same content counts as untouched
-    const region = project.findByUuid(snapshot.uuid) ?? track.regions.find(r => sameRegion(r, snapshot))
-    if (!region || !sameRegion(region, snapshot)) {return {reverted: false, reason: "changed", uuid: snapshot.uuid}}
-    doomed.push(region)
+const plans = []
+for (const lane of P.lanes) {
+    const track = project.findByUuid(lane.trackUuid)
+    if (!track) {return {reverted: false, reason: "track-missing", uuid: lane.trackUuid}}
+    const doomed = []
+    for (const snapshot of lane.remove) {
+        // A later revert may have put the region back under a new uuid: same content counts as untouched
+        const region = project.findByUuid(snapshot.uuid) ?? track.regions.find(r => sameRegion(r, snapshot))
+        if (!region || !sameRegion(region, snapshot)) {return {reverted: false, reason: "changed", uuid: snapshot.uuid}}
+        doomed.push(region)
+    }
+    plans.push({lane, track, doomed})
 }
-const removed = doomed.map(region => region.uuid)
-for (const region of doomed) {region.remove()}
-const restored = P.restore.map(spec => {
-    const region = track.addRegion({position: spec.position, duration: spec.duration, loopDuration: spec.duration, label: spec.label})
-    region.addEvents(spec.events)
-    return region.uuid
+const lanes = plans.map(({lane, track, doomed}) => {
+    const removed = doomed.map(region => region.uuid)
+    for (const region of doomed) {region.remove()}
+    const restored = lane.restore.map(spec => {
+        const region = track.addRegion({position: spec.position, duration: spec.duration, loopDuration: spec.duration, label: spec.label})
+        region.addEvents(spec.events)
+        return region.uuid
+    })
+    let removedTrack = false
+    if (lane.removeTrackIfEmpty && track.regions.length === 0) {
+        track.remove()
+        removedTrack = true
+    }
+    return {removed, restored, removedTrack}
 })
-let removedTrack = false
-if (P.removeTrackIfEmpty && track.regions.length === 0) {
-    track.remove()
-    removedTrack = true
-}
-let removedEffect = false
-if (P.removeEffectUuid !== null) {
-    const effect = project.findByUuid(P.removeEffectUuid)
+const removedDevices = []
+for (const uuid of P.removeDevices) {
+    const effect = project.findByUuid(uuid)
     if (effect && !effect.audioUnit.valueTracks.some(lane => lane.target && lane.target.uuid === effect.uuid)) {
         effect.remove()
-        removedEffect = true
+        removedDevices.push(uuid)
     }
 }
 project.openInStudio()
-return {reverted: true, removed, restored, removedTrack, removedEffect}`
+return {reverted: true, lanes, removedDevices}`

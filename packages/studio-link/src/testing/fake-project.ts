@@ -2,6 +2,8 @@
 // It mirrors openDAW as read from its source (SPEC 3.3): getProject hands out a copy, openInStudio applies it,
 // and an edit made in the studio while a script runs makes openInStudio do nothing without an error.
 
+import { parameterSpec } from "../parameters.ts"
+
 let counter = 0
 const uuid = (): string => `fake-${(++counter).toString(16).padStart(8, "0")}`
 
@@ -48,7 +50,6 @@ const silence: Renderer = (data, sampleRate) => {
 
 const clone = <T>(value: T): T => structuredClone(value)
 
-const PARAMETERS = new Set(["lowPass.frequency", "lowPass.enabled", "lowPass.order", "highPass.frequency"])
 
 export class FakeProject {
     data: FakeProjectData
@@ -213,7 +214,10 @@ const workingCopy = (studio: FakeProject): unknown => {
             return track ? trackApi(unit, track) : null
         },
         addValueTrack(target: { uuid: string }, parameter: string) {
-            if (!PARAMETERS.has(parameter)) {throw new RangeError(`'${parameter}' cannot be automated`)}
+            const effect = unit.effects.find(e => e.uuid === target.uuid)
+            if (effect === undefined || parameterSpec(effect.key, parameter) === null) {
+                throw new RangeError(`'${parameter}' cannot be automated`)
+            }
             if (unit.valueTracks.some(t => t.targetUuid === target.uuid && t.parameter === parameter)) {
                 throw new Error("The parameter is already automated")
             }

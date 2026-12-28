@@ -124,17 +124,17 @@ describe("muffle", () => {
     it("muffles through tools and reports what it did", async () => {
         const project = new FakeProject()
         project.addUnit("Lead")
-        const muffle = { track: "Lead", fromBar: 5, toBar: 8, measure: false }
+        const muffle = { recipe: "muffle", track: "Lead", fromBar: 5, toBar: 8, measure: false }
         expect(await run("muffle", { project }, 2000, { muffle })).toBe(EXIT_OK)
-        expect(err.join("\n")).toMatch(/Muffled Lead bars 5-8: low-pass at \d+ Hz \(amount 0\.7\), 1 automation region/)
+        expect(err.join("\n")).toMatch(/muffle on Lead bars 5-8 \(amount 0\.7\): Revamp lowPass\.frequency 20000 Hz -> \d+ Hz/)
         expect(project.data.units[0]?.valueTracks[0]?.regions).toHaveLength(1)
-        expect(JSON.parse(out.join("\n")).edit.inverse[0].op).toBe("lane.revert")
+        expect(JSON.parse(out.join("\n")).edit.inverse[0].op).toBe("automation.revert")
     })
 
     it("reports a wrong track name without a stack trace", async () => {
         const project = new FakeProject()
         project.addUnit("Lead")
-        const muffle = { track: "Bass", fromBar: 5, toBar: 8, measure: false }
+        const muffle = { recipe: "muffle", track: "Bass", fromBar: 5, toBar: 8, measure: false }
         expect(await run("muffle", { project }, 2000, { muffle })).toBe(EXIT_FAILED)
         expect(err.at(-1)).toBe('No track named "Bass". Tracks: Lead')
     })
@@ -154,14 +154,19 @@ describe("parseArgs", () => {
         expect(parseArgs(["muffle", "--track", "Lead Synth", "--from", "5", "--to", "8", "--amount", "0.4", "--no-measure"]))
             .toEqual({
                 ok: true, command: "muffle", port: 8790, waitMs: 300_000,
-                muffle: { track: "Lead Synth", fromBar: 5, toBar: 8, amount: 0.4, measure: false },
+                muffle: { recipe: "muffle", track: "Lead Synth", fromBar: 5, toBar: 8, amount: 0.4, measure: false },
             })
         expect(parseArgs(["muffle", "--track", "L", "--from", "1", "--to", "1"]))
             .toMatchObject({ ok: true, muffle: { measure: true } })
+        expect(parseArgs(["shape", "--recipe", "spacious", "--track", "L", "--from", "1", "--to", "2"]))
+            .toMatchObject({ ok: true, command: "shape", muffle: { recipe: "spacious" } })
     })
 
     it.each([
         [["muffle", "--from", "5", "--to", "8"]],
+        [["shape", "--track", "L", "--from", "5", "--to", "8"]],
+        [["shape", "--recipe", "sparkle", "--track", "L", "--from", "5", "--to", "8"]],
+        [["muffle", "--recipe", "bright", "--track", "L", "--from", "5", "--to", "8"]],
         [["muffle", "--track", "L", "--from", "0", "--to", "8"]],
         [["muffle", "--track", "L", "--from", "8", "--to", "5"]],
         [["muffle", "--track", "L", "--from", "5", "--to", "8", "--amount", "2"]],

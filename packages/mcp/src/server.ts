@@ -7,6 +7,7 @@ import { VOCAB } from "@vibemidi/music-core"
 import { NotConnectedError, StudioError, UserCancelledError } from "@vibemidi/studio-link"
 import {
     compareEdit,
+    describeChanges,
     EditError,
     getFocus,
     getSong,
@@ -138,28 +139,34 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
         edits.set(result.edit.id, result.edit)
         return text({
             edit_id: result.edit.id,
-            did: `${args.recipe} on ${args.track}, bars ${args.from_bar}-${args.to_bar}: low-pass at ${Math.round(result.cutoffHz)} Hz `
-                + `(amount ${result.amount}). One undo in openDAW removes it.`,
-            measurement: result.measurement?.map(segment => ({
-                segment: segment.name,
-                mustNotChange: segment.guard,
-                bandsHz: ["20-250", "250-1k", "1k-4k", "4k-20k"],
-                changeDb: segment.before.bandsDb && segment.after.bandsDb
-                    ? segment.after.bandsDb.map((level, i) => Math.round(10 * (level - (segment.before.bandsDb?.[i] ?? 0))) / 10)
-                    : null,
-            })) ?? null,
+            did: `${args.recipe} on ${args.track}, bars ${args.from_bar}-${args.to_bar} (amount ${result.amount}): `
+                + `${describeChanges(result.changes)}. One undo in openDAW removes it.`,
+            measurement: result.measurement?.map(segment => {
+                const delta = (a: number | null | undefined, b: number | null | undefined) =>
+                    a === null || a === undefined || b === null || b === undefined ? null : Math.round(10 * (b - a)) / 10
+                return {
+                    segment: segment.name,
+                    mustNotChange: segment.guard,
+                    bandsHz: ["20-250", "250-1k", "1k-4k", "4k-20k"],
+                    bandChangeDb: segment.before.bandsDb && segment.after.bandsDb
+                        ? segment.after.bandsDb.map((level, i) => delta(segment.before.bandsDb?.[i], level))
+                        : null,
+                    levelChangeDb: delta(segment.before.rmsDb, segment.after.rmsDb),
+                    stereoSideChangeDb: delta(segment.before.sideDb, segment.after.sideDb),
+                }
+            }) ?? null,
             notes: result.notes,
         })
     }))
 
     server.registerTool("compare", {
         title: "Listen before or after",
-        description: "Switches an edit's effect off (state \"before\") or on (\"after\") so the user can listen in openDAW. "
+        description: "Switches an edit's devices off (state \"before\") or on (\"after\") so the user can listen in openDAW. "
             + "Every edit of the same recipe on that track switches together. Leave it on \"after\" to keep the edit.",
         inputSchema: { edit_id: z.string(), state: z.enum(["before", "after"]) },
     }, async args => guarded(async () => {
-        const device = await compareEdit(host.studio, findEdit(args.edit_id), args.state)
-        return text({ state: args.state, effect: device })
+        const devices = await compareEdit(host.studio, findEdit(args.edit_id), args.state)
+        return text({ state: args.state, devices })
     }))
 
     server.registerTool("revert", {

@@ -103,10 +103,10 @@ describe("editing through MCP", () => {
         const shaped = await call("shape_sound", { track: "Lead", from_bar: 5, to_bar: 8, recipe: "muffle" })
         expect(shaped.isError).toBe(false)
         const { edit_id, did } = shaped.json as { edit_id: string; did: string }
-        expect(did).toMatch(/^muffle on Lead, bars 5-8: low-pass at \d+ Hz/)
+        expect(did).toMatch(/^muffle on Lead, bars 5-8 \(amount 0\.7\): Revamp lowPass\.frequency 20000 Hz -> \d+ Hz/)
         expect(project.data.units[0]!.valueTracks[0]!.regions).toHaveLength(1)
-        expect((await call("compare", { edit_id, state: "before" })).json).toMatchObject({ effect: { enabled: false } })
-        expect((await call("compare", { edit_id, state: "after" })).json).toMatchObject({ effect: { enabled: true } })
+        expect((await call("compare", { edit_id, state: "before" })).json).toMatchObject({ devices: [{ enabled: false }] })
+        expect((await call("compare", { edit_id, state: "after" })).json).toMatchObject({ devices: [{ enabled: true }] })
         expect((await call("revert", { edit_id })).isError).toBe(false)
         expect(project.data.units[0]!.effects).toEqual([])
         expect((await call("revert", { edit_id })).text).toContain(`No edit ${edit_id}`)
