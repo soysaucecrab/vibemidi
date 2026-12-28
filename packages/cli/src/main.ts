@@ -1,5 +1,5 @@
-import { StudioServer } from "@vibemidi/studio-link"
-import { EXIT_FAILED, EXIT_USAGE, parseArgs, runCommand, USAGE } from "./commands.ts"
+import { PeerClient, readOrCreatePeerToken, StudioServer } from "@vibemidi/studio-link"
+import { EXIT_FAILED, EXIT_USAGE, parseArgs, runCommand, USAGE, type StudioLink } from "./commands.ts"
 import { runEvalAnalysis } from "./eval.ts"
 
 const main = async (argv: readonly string[]): Promise<number> => {
@@ -23,15 +23,25 @@ const main = async (argv: readonly string[]): Promise<number> => {
             return EXIT_FAILED
         }
     }
-    const server = new StudioServer({ port: args.port })
+    // our own server, or, when another VibeMIDI (e.g. Claude Desktop's) holds the port, its shared connection
+    let link: StudioLink
+    let stop: () => Promise<void>
+    const own = new StudioServer({ port: args.port })
     try {
-        await server.start()
+        await own.start()
+        link = own
+        stop = () => own.stop()
     } catch (error) {
-        if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
-            err(`Port ${args.port} is in use. Is the official openDAW relay or another VibeMIDI running?`)
+        if (!(error instanceof Error && "code" in error && error.code === "EADDRINUSE")) {throw error}
+        try {
+            const peer = await PeerClient.connect(args.port, readOrCreatePeerToken())
+            err(`Port ${args.port} is held by another VibeMIDI: using its connection to openDAW.`)
+            link = peer
+            stop = async () => {peer.close()}
+        } catch {
+            err(`Port ${args.port} is in use. Is the official openDAW relay running?`)
             return EXIT_FAILED
         }
-        throw error
     }
     const controller = new AbortController()
     const onSignal = () => controller.abort()
@@ -39,11 +49,11 @@ const main = async (argv: readonly string[]): Promise<number> => {
     try {
         if (args.command === "eval-analysis") {return EXIT_USAGE}
         return await runCommand(args.command, {
-            server, out, err, waitMs: args.waitMs, signal: controller.signal, ...(args.muffle ? { muffle: args.muffle } : {}),
+            server: link, out, err, waitMs: args.waitMs, signal: controller.signal, ...(args.muffle ? { muffle: args.muffle } : {}),
         })
     } finally {
         process.off("SIGINT", onSignal)
-        await server.stop()
+        await stop()
     }
 }
 

@@ -15,7 +15,8 @@ import {
     type AutomationExperimentResult,
     type RevampOrderResult,
     type StudioInfo,
-    type StudioServer,
+    type CallOptions,
+    type ToolCaller,
 } from "@vibemidi/studio-link"
 
 export const EXIT_OK = 0
@@ -69,8 +70,15 @@ export type MuffleOptions = {
     readonly measure: boolean
 }
 
+/** The CLI's way to openDAW: its own server, or a VibeMIDI process that already holds the port (shared connection). */
+export type StudioLink = ToolCaller & {
+    readonly studio: StudioInfo | null
+    readonly address?: { readonly port: number } | null
+    waitForStudio(options?: CallOptions): Promise<StudioInfo>
+}
+
 export type CommandDeps = Output & {
-    readonly server: StudioServer
+    readonly server: StudioLink
     readonly waitMs: number
     readonly signal?: AbortSignal
     readonly muffle?: MuffleOptions
@@ -84,7 +92,7 @@ const connectHelp = (port: number): string =>
 
 const awaitStudio = async (deps: CommandDeps): Promise<StudioInfo | null> => {
     const { server, waitMs, signal, err } = deps
-    if (server.studio === null) {err(connectHelp(server.address?.port ?? 0))}
+    if (server.studio === null) {err(server.address === undefined ? "Waiting for openDAW through the VibeMIDI process that holds the port" : connectHelp(server.address?.port ?? 0))}
     const info = await server.waitForStudio({ timeoutMs: waitMs, ...(signal ? { signal } : {}) })
     err(`openDAW connected from ${info.origin}. Tools: ${info.tools.map(tool => tool.name).join(", ")}`)
     if (!info.toolCheck.ok) {

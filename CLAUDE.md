@@ -52,7 +52,7 @@ node --disable-warning=ExperimentalWarning eval/agent/run.ts  에이전트 평�
 
 - MCP 서버: `claude mcp add vibemidi -- node --disable-warning=ExperimentalWarning <저장소>/packages/mcp/src/main.ts` (사용자 설정을 바꾸므로 사용자가 직접 하거나 허락을 받는다). 시험만 할 때는 `--mcp-config <파일> --strict-mcp-config`로 설정을 건드리지 않는다.
 - 스킬: `skills/vibemidi`. 시험할 때는 작업 폴더의 `.claude/skills/vibemidi`로 링크한다.
-- 공식 openDAW 릴레이와 같은 포트(8790)라 동시에 쓸 수 없다.
+- 공식 openDAW 릴레이와 같은 포트(8790)라 동시에 쓸 수 없다. 다른 바이브미디(예: Claude Desktop의 서버)가 포트를 쥐고 있으면, MCP 서버와 CLI는 그 연결을 함께 쓴다(공유 통로).
 
 ## 반드시 지킬 것
 

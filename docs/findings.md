@@ -205,4 +205,4 @@ Organ Manual I 13~16마디(코랄, 지속음)에 처방 19개를 차례로 적�
 - 19/19 모두 적용과 되돌리기에 성공했다. 끝난 뒤 트랙의 장치는 처음과 같았다(VibeMIDI Hall 하나).
 - 저음 처방(warm, thin, heavy, telephone)은 "20~250Hz가 기대대로 바뀌지 않음(0.0dB)"이라고 알렸고, tremolo는 "전체 음량 −0.4dB"라고 알렸다. 전체 믹스로 재기 때문에, 처리하지 않은 페달이 저역을 채운다.
 - 브랜치 `improve/sound-recipes`의 솔로 측정이 이 문제를 고친다. 같은 조건에서 라디오의 저역은 −37dB로 측정됐다.
-- `npm run cli -- recipe-check`는 포트를 직접 열기 때문에, Claude Desktop의 바이브미디가 떠 있으면 쓸 수 없다. 공유 통로를 쓰는 MCP 클라이언트로 같은 검사를 했다.
+- `npm run cli -- recipe-check`는 포트를 직접 열기 때문에, Claude Desktop의 바이브미디가 떠 있으면 쓸 수 없었다. 공유 통로를 쓰는 MCP 클라이언트로 같은 검사를 했다. 이후 CLI도 포트가 차 있으면 공유 통로로 붙도록 고쳤다.
