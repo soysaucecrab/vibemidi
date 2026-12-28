@@ -40,6 +40,8 @@ export type PieceResult = {
     readonly keyCorrect: boolean
     /** Same tonic, or relative major/minor, or a fifth away: the usual near misses */
     readonly keyRelated: boolean
+    /** Same key signature: the key or its relative major/minor (a MIDI key signature has the same accidentals for both) */
+    readonly keySignatureCorrect: boolean
     /** Bars with a chord in the answer */
     readonly bars: number
     readonly barsRootCorrect: number
@@ -59,6 +61,11 @@ const related = (a: Key, b: Key): boolean => {
     const r = relative(a)
     if (r.tonic === b.tonic && r.mode === b.mode) {return true}
     return a.mode === b.mode && ((a.tonic + 7) % 12 === b.tonic || (b.tonic + 7) % 12 === a.tonic)
+}
+
+const sameSignature = (a: Key, b: Key): boolean => {
+    const major = (k: Key) => k.mode === "major" ? k.tonic : (k.tonic + 3) % 12
+    return major(a) === major(b)
 }
 
 /** Bar starts in PPQN from the file's time signatures, up to `end`. */
@@ -126,6 +133,7 @@ export const evaluatePiece = (name: string, file: MidiFile): PieceResult | null 
         keyFound: keyName(found),
         keyCorrect: truthKey.tonic === found.tonic && truthKey.mode === found.mode,
         keyRelated: related(truthKey, found),
+        keySignatureCorrect: sameSignature(truthKey, found),
         bars,
         barsRootCorrect: rootOk,
         majMinBars,
@@ -140,6 +148,7 @@ export type EvalSummary = {
     readonly pieces: number
     readonly keyAccuracy: number
     readonly keyRelatedAccuracy: number
+    readonly keySignatureAccuracy: number
     readonly bars: number
     readonly chordRootAccuracy: number
     readonly chordMajMinAccuracy: number
@@ -154,6 +163,7 @@ export const summarize = (results: readonly PieceResult[]): EvalSummary => {
         pieces: results.length,
         keyAccuracy: ratio(results.filter(r => r.keyCorrect).length, results.length),
         keyRelatedAccuracy: ratio(results.filter(r => r.keyRelated).length, results.length),
+        keySignatureAccuracy: ratio(results.filter(r => r.keySignatureCorrect).length, results.length),
         bars,
         chordRootAccuracy: ratio(results.reduce((s, r) => s + r.barsRootCorrect, 0), bars),
         chordMajMinAccuracy: ratio(results.reduce((s, r) => s + r.barsMajMinCorrect, 0), results.reduce((s, r) => s + r.majMinBars, 0)),
@@ -209,7 +219,7 @@ export const runEvalAnalysis = async (options: EvalOptions): Promise<EvalSummary
     const summary = summarize(results)
     options.out(JSON.stringify({ summary, results }, null, 2))
     const p = (x: number) => `${(100 * x).toFixed(1)}%`
-    options.err(`\n${options.set} set: key ${p(summary.keyAccuracy)} (near misses included ${p(summary.keyRelatedAccuracy)}), `
+    options.err(`\n${options.set} set: key ${p(summary.keyAccuracy)}, key signature ${p(summary.keySignatureAccuracy)} (near misses included ${p(summary.keyRelatedAccuracy)}), `
         + `bar chords majmin ${p(summary.chordMajMinAccuracy)}, root ${p(summary.chordRootAccuracy)}, sus/dim/aug ${p(summary.chordOtherAccuracy)} `
         + `over ${summary.bars} bars in ${summary.pieces} pieces`)
     return summary

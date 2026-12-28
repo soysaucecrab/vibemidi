@@ -64,7 +64,7 @@ describe("evaluatePiece", () => {
 
     it("treats relative and fifth-related keys as near misses", () => {
         const minor = evaluatePiece("006.mid", piece({ keySignatures: [{ track: 0, tick: 0, sharps: 0, minor: true }] }))!
-        expect(minor).toMatchObject({ keyTruth: "Am", keyCorrect: false, keyRelated: true })
+        expect(minor).toMatchObject({ keyTruth: "Am", keyCorrect: false, keyRelated: true, keySignatureCorrect: true })
     })
 })
 
@@ -91,9 +91,9 @@ describe("helpers", () => {
 
     it("summarises over bars and pieces", () => {
         const a = evaluatePiece("a", piece())!
-        const b = { ...a, keyCorrect: false, keyRelated: false, barsMajMinCorrect: 2, barsRootCorrect: 3 }
+        const b = { ...a, keyCorrect: false, keyRelated: false, keySignatureCorrect: false, barsMajMinCorrect: 2, barsRootCorrect: 3 }
         expect(summarize([a, b])).toEqual({
-            pieces: 2, keyAccuracy: 0.5, keyRelatedAccuracy: 0.5, bars: 8, chordRootAccuracy: 0.875, chordMajMinAccuracy: 0.75, chordOtherAccuracy: 0,
+            pieces: 2, keyAccuracy: 0.5, keyRelatedAccuracy: 0.5, keySignatureAccuracy: 0.5, bars: 8, chordRootAccuracy: 0.875, chordMajMinAccuracy: 0.75, chordOtherAccuracy: 0,
         })
     })
 
