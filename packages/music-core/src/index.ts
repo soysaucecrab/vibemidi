@@ -1,5 +1,7 @@
 export * from "./analysis.ts"
+export * from "./check.ts"
 export * from "./curve.ts"
+export * from "./instruments.ts"
 export * from "./midi.ts"
 export * from "./time.ts"
 export * from "./tracks.ts"
