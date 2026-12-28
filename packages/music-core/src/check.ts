@@ -41,6 +41,8 @@ export type CheckOptions = {
     readonly ranges?: Readonly<Record<string, readonly [number, number]>>
     /** Notes in a row moving between only two pitches before it counts as stuck. Default 8 */
     readonly stuckLength?: number
+    /** Lines (track label, or "track/voice") exempt from the stuck check: inner voices and repeated stabs may stay put */
+    readonly stuckSkip?: readonly string[]
     /** Compare with the notes before an edit: nothing outside `range` (and `track`, if given) may change */
     readonly scope?: { readonly before: readonly CheckNote[]; readonly range: Span; readonly track?: string }
     /** Only when asked (SPEC 6.6): each track is one hand */
@@ -185,9 +187,10 @@ const lines = (notes: readonly CheckNote[]): Map<string, CheckNote[]> => {
 }
 
 /** Runs of `length` or more notes that move between only two pitches (SPEC 9: the scale stuck at the range edge). */
-export const checkStuck = (notes: readonly CheckNote[], meter: Meter, length = 8): CheckIssue[] => {
+export const checkStuck = (notes: readonly CheckNote[], meter: Meter, length = 8, skip: readonly string[] = []): CheckIssue[] => {
     const issues: CheckIssue[] = []
     for (const [key, line] of lines(notes)) {
+        if (skip.includes(key)) {continue}
         const report = (from: number, to: number) => {
             const run = line.slice(from, to)
             const pitches = [...new Set(run.map(n => n.pitch))].sort((a, b) => a - b)
@@ -269,7 +272,7 @@ export const runChecks = (notes: readonly CheckNote[], options: CheckOptions): C
         parallels: style === "counterpoint" ? checkParallels(notes, meter) : null,
         clash: checkClashes(notes, meter, style),
         overlap: checkOverlaps(notes, meter),
-        stuck: checkStuck(notes, meter, options.stuckLength),
+        stuck: checkStuck(notes, meter, options.stuckLength, options.stuckSkip),
         scope: options.scope === undefined ? null : checkScope(options.scope.before, notes, options.scope.range, meter, options.scope.track),
         playability: options.playability === undefined ? null : checkPlayability(notes, meter, options.playability.maxSpan, options.playability.maxNotes),
     }

@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest"
+import {
+    BlueprintError, checkParallels, composePiece, parseBlueprint, parseChord, parseKey, parsePitch, voiceLead, ORGAN_CHORALE,
+    type Blueprint, type SectionPlan,
+} from "../src/index.ts"
+
+const piece = (sections: SectionPlan[], over: Partial<Blueprint> = {}): Blueprint =>
+    ({ title: "Test", key: "C minor", meter: [4, 4], bpm: 80, ensemble: "organ", sections, ...over })
+
+const HYMN: SectionPlan = { name: "Hymn", bars: 8, texture: "chorale", dynamic: 0.6, chords: ["Cm", "Fm", "G7", "Cm", "Ab", "Fm", "G", "Cm"] }
+
+describe("chords and keys", () => {
+    it("reads chord symbols, slash basses and the tones four voices must keep", () => {
+        expect(parseChord("G7")).toMatchObject({ root: 7, tones: [7, 11, 2, 5], bass: 7, essential: [7, 11, 5], seventh: 5 })
+        expect(parseChord("Bb/D")).toMatchObject({ root: 10, tones: [10, 2, 5], bass: 2 })
+        expect(parseChord("F#dim7")).toMatchObject({ tones: [6, 9, 0, 3], seventh: 3 })
+        expect(parseChord("Bø").quality).toBe("m7b5")
+        expect(() => parseChord("H7")).toThrow("note name")
+        expect(() => parseChord("Cfoo")).toThrow('Unknown chord quality "foo"')
+    })
+
+    it("reads keys and pitches", () => {
+        expect(parseKey("C minor")).toMatchObject({ tonic: 0, minor: true, leadingTone: 11 })
+        expect(parseKey("Eb")).toMatchObject({ tonic: 3, minor: false })
+        expect(parseKey("F#m").scale).toEqual([6, 8, 9, 11, 1, 2, 5])
+        expect([parsePitch("C4"), parsePitch("F#3"), parsePitch("Bb5"), parsePitch("C-1")]).toEqual([60, 54, 82, 0])
+    })
+})
+
+describe("voiceLead", () => {
+    it("voices a cadence in range, complete, without parallels, resolving the seventh", () => {
+        const key = parseKey("C major")
+        const chords = ["C", "F", "G7", "C"].map(parseChord)
+        const voicings = voiceLead(chords.map(chord => ({ chord })), ORGAN_CHORALE, key)
+        voicings.forEach((v, i) => {
+            const chord = chords[i]!
+            expect(v.B % 12).toBe(chord.bass)
+            for (const pc of chord.essential) {expect([v.S, v.A, v.T, v.B].map(p => p % 12)).toContain(pc)}
+            expect(v.B < v.T && v.T < v.A && v.A < v.S).toBe(true)
+        })
+        const notes = voicings.flatMap((v, i) => (["S", "A", "T", "B"] as const).map(voice => ({ track: "x", voice, start: i * 960, duration: 960, pitch: v[voice] })))
+        expect(checkParallels(notes, [4, 4])).toEqual([])
+        // the seventh of G7 (F) falls to E
+        const fVoice = (["S", "A", "T", "B"] as const).find(voice => voicings[2]![voice] % 12 === 5)!
+        expect(voicings[2]![fVoice] - voicings[3]![fVoice]).toBe(1)
+    })
+})
+
+describe("parseBlueprint", () => {
+    it("lists every problem at once", () => {
+        const bad = piece([
+            { name: "A", bars: 4, texture: "chorale", dynamic: 2, chords: ["C", "Xq", "Cmaj7"] },
+            { name: "B", bars: 2, texture: "melody", dynamic: 0.5, chords: ["C", "G"], theme: [{ pitch: "C5", beats: 3 }] },
+        ], { key: "H major", bpm: 400 })
+        try {
+            parseBlueprint(bad)
+            expect.unreachable()
+        } catch (error) {
+            expect(error).toBeInstanceOf(BlueprintError)
+            const problems = (error as BlueprintError).problems
+            expect(problems).toHaveLength(7)
+            expect(problems.join("\n")).toContain("3 chords for 4 bars; give 4 or 8 or 16 chords")
+            expect(problems.join("\n")).toContain("the theme lasts 3 quarter notes but 2 bars need 8")
+            expect(problems.join("\n")).toContain('"Cmaj7" puts a major seventh against its root')
+        }
+    })
+})
+
+describe("composePiece", () => {
+    it("writes an organ chorale that passes every check", () => {
+        const result = composePiece(piece([HYMN]))
+        const [section] = result.sections
+        expect(section).toMatchObject({ name: "Hymn", fromBar: 1, toBar: 8, start: 0, end: 8 * 3840 })
+        expect(section!.report.issues).toEqual([])
+        expect(section!.notes).toHaveLength(32)
+        expect(new Set(section!.notes.map(n => n.track))).toEqual(new Set(["Organ Manual I", "Organ Manual II", "Organ Pedal"]))
+        expect(result.advice).toEqual([])
+    })
+
+    it("joins sections without parallels and is deterministic", () => {
+        const sections: SectionPlan[] = [
+            HYMN,
+            { name: "Toccata", bars: 4, texture: "toccata", dynamic: 1, chords: ["Cm", "Ab", "Fm", "G7"] },
+            { name: "Theme", bars: 2, texture: "melody", dynamic: 0.7, chords: ["Cm", "G7", "Ab", "G"],
+                theme: [{ pitch: "G4", beats: 1 }, { pitch: "C5", beats: 1 }, { pitch: "D5", beats: 1 }, { pitch: "Eb5", beats: 1 },
+                    { pitch: "Eb5", beats: 1 }, { pitch: "C5", beats: 1 }, { pitch: "D5", beats: 1 }, { pitch: "B4", beats: 1 }] },
+            { name: "End", bars: 2, texture: "chorale", dynamic: 1, chords: ["Fm", "G7", "Cm", "Cm"] },
+        ]
+        const a = composePiece(piece(sections)), b = composePiece(piece(sections))
+        expect(a).toEqual(b)
+        expect(a.sections.map(s => [s.name, s.fromBar, s.toBar])).toEqual([["Hymn", 1, 8], ["Toccata", 9, 12], ["Theme", 13, 14], ["End", 15, 16]])
+        for (const section of a.sections) {expect(section.report.issues.filter(i => i.severity === "error")).toEqual([])}
+        // composing only through the second section gives the same first two sections
+        expect(composePiece(piece(sections), 1).sections).toEqual(a.sections.slice(0, 2))
+    })
+
+    it("reports a melody that clashes with its chord, and advises about the ending", () => {
+        const clash: SectionPlan = { name: "A", bars: 1, texture: "melody", dynamic: 0.5, chords: ["C"], theme: [{ pitch: "F5", beats: 4 }] }
+        const result = composePiece(piece([clash], { key: "C major" }))
+        expect(result.sections[0]!.report.passed).toBe(false)
+        expect(result.sections[0]!.report.issues[0]!.message).toMatch(/Semitone clash on the beat: E\d \(.+\) against F5/)
+        expect(composePiece(piece([{ ...HYMN, chords: [...HYMN.chords.slice(0, 7), "G"] }])).advice).toEqual(["The piece ends on G, not on the tonic of C minor"])
+    })
+
+    it("writes piano arpeggios", () => {
+        const result = composePiece(piece([{ name: "Loop", bars: 8, texture: "arpeggio", dynamic: 0.5, chords: ["Am", "F", "C", "G", "Am", "F", "C", "G"] }], { key: "A minor", ensemble: "piano" }))
+        expect(result.tracks).toEqual(["Piano RH", "Piano LH"])
+        expect(result.sections[0]!.report.passed).toBe(true)
+    })
+})
