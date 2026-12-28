@@ -1,0 +1,17 @@
+{
+  "name": "@vibemidi/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@vibemidi/music-core": "0.0.0",
+    "@vibemidi/studio-link": "0.0.0",
+    "@vibemidi/tools": "0.0.0",
+    "zod": "^4.6.7"
+  }
+}

@@ -13,7 +13,8 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
-    "cli": "node --disable-warning=ExperimentalWarning packages/cli/src/main.ts"
+    "cli": "node --disable-warning=ExperimentalWarning packages/cli/src/main.ts",
+    "mcp": "node --disable-warning=ExperimentalWarning packages/mcp/src/main.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
