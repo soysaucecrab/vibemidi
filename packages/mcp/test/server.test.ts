@@ -50,7 +50,7 @@ afterEach(async () => {
 describe("tool list", () => {
     it("offers typed tools and never a script runner", async () => {
         const { tools } = await client.listTools()
-        expect(tools.map(t => t.name).sort()).toEqual(["analyze", "check", "compare", "get_focus", "get_song", "read_notes", "revert", "shape_sound", "status", "transform_notes"])
+        expect(tools.map(t => t.name).sort()).toEqual(["analyze", "check", "compare", "compose_section", "get_focus", "get_song", "read_notes", "revert", "shape_sound", "status", "transform_notes"])
         const shape = tools.find(t => t.name === "shape_sound")!
         expect(shape.description).toContain("muffle (sound)")
         expect(shape.description).toContain("먹먹하게")
@@ -187,6 +187,23 @@ describe("check through MCP", () => {
         expect(done.isError).toBe(false)
         expect(done.json).toMatchObject({ passed: false, errors: 2, counts: { clash: 1, range: 1, parallels: null } })
         expect((await call("check", { style: "popular", ranges: { Keys: "kazoo" } })).isError).toBe(true)
+    })
+})
+
+describe("compose through MCP", () => {
+    it("checks a blueprint, writes a section and reverts it", async () => {
+        await connectStudio()
+        const blueprint = { title: "T", key: "D minor", meter: [4, 4], bpm: 70, ensemble: "organ",
+            sections: [{ name: "Hymn", bars: 4, texture: "chorale", dynamic: 0.6, chords: ["Dm", "Gm", "A7", "Dm"] }] }
+        const dry = await call("compose_section", { blueprint, dry_run: true })
+        expect(dry.json).toMatchObject({ dry_run: true, sections: [{ name: "Hymn", passed: true }], advice: [] })
+        expect(project.applied).toBe(0)
+        const done = await call("compose_section", { blueprint, section: 1 })
+        expect(done.json).toMatchObject({ written: true, created_tracks: ["Organ Manual I", "Organ Manual II", "Organ Pedal"] })
+        expect(project.data.units).toHaveLength(3)
+        expect((await call("revert", { edit_id: (done.json as { edit_id: string }).edit_id })).isError).toBe(false)
+        expect(project.data.units).toHaveLength(0)
+        expect((await call("compose_section", { blueprint: { ...blueprint, key: "Q" }, section: 1 })).isError).toBe(true)
     })
 })
 

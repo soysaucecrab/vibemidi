@@ -38,6 +38,11 @@ export type FakeUnitData = {
     effects: FakeEffectData[]
     valueTracks: FakeTrackData[]
     noteRegions: FakeNoteRegionData[]
+    /** True for units made with addInstrumentUnit: they have a note track even without regions */
+    hasNoteTrack?: boolean
+    /** Instrument parameters set at creation, with the oscillators a template may change */
+    instrument?: Record<string, unknown> & { oscillators: Record<string, unknown>[] }
+    volume?: number
     /** Instrument key for instrument units, e.g. "Vaporisateur" */
     instrumentKey?: string
 }
@@ -48,7 +53,7 @@ export type FakeProjectData = {
     duration: number
     tempoEvents: number
     units: FakeUnitData[]
-    markers?: { position: number; label: string }[]
+    markers?: { uuid?: string; position: number; label: string }[]
 }
 
 /** Renders a project copy to audio. Gets the data so a test can make the sound depend on automation. */
@@ -172,7 +177,16 @@ const workingCopy = (studio: FakeProject): unknown => {
     })
     const noteTrackApi = (unit: FakeUnitData) => ({
         get audioUnit() {return unitApi(unit)},
-        get regions() {return unit.noteRegions.map(region => noteRegionApi(unit, region))},
+        get regions() {return [...unit.noteRegions].sort((a, b) => a.position - b.position).map(region => noteRegionApi(unit, region))},
+        addRegion(props: { position?: number; duration?: number; label?: string }) {
+            const position = props.position ?? 0, duration = props.duration ?? 3840
+            if (unit.noteRegions.some(r => position < r.position + r.duration && r.position < position + duration)) {
+                throw new Error("Region overlaps an existing region")
+            }
+            const region: FakeNoteRegionData = { uuid: uuid(), position, duration, loopDuration: duration, loopOffset: 0, label: props.label ?? "", notes: [] }
+            unit.noteRegions.push(region)
+            return noteRegionApi(unit, region)
+        },
     })
     const noteRegionApi = (unit: FakeUnitData, region: FakeNoteRegionData) => ({
         get uuid() {return region.uuid},
@@ -195,12 +209,14 @@ const workingCopy = (studio: FakeProject): unknown => {
                 return noteApi(region, note)
             })
         },
+        remove() {unit.noteRegions = unit.noteRegions.filter(r => r !== region)},
     })
     const trackApi = (unit: FakeUnitData, track: FakeTrackData) => ({
         get audioUnit() {return unitApi(unit)},
         get uuid() {return track.uuid},
         get parameter() {return track.parameter},
         get target() {
+            if (track.targetUuid === unit.uuid) {return unitApi(unit)}
             const effect = unit.effects.find(e => e.uuid === track.targetUuid)
             return effect ? effectApi(unit, effect) : null
         },
@@ -242,8 +258,12 @@ const workingCopy = (studio: FakeProject): unknown => {
         get label() {return unit.label},
         get audioEffects() {return unit.effects.map(e => effectApi(unit, e))},
         get valueTracks() {return unit.valueTracks.map(t => trackApi(unit, t))},
-        get noteTracks() {return unit.noteRegions.length > 0 ? [noteTrackApi(unit)] : []},
-        get instrument() {return unit.instrumentKey === undefined ? undefined : { key: unit.instrumentKey }},
+        get noteTracks() {return unit.noteRegions.length > 0 || unit.hasNoteTrack === true ? [noteTrackApi(unit)] : []},
+        get instrument() {
+            if (unit.instrument !== undefined) {return unit.instrument}
+            return unit.instrumentKey === undefined ? undefined : { key: unit.instrumentKey }
+        },
+        remove() {data.units = data.units.filter(u => u !== unit)},
         audioTracks: [],
         addAudioEffect(key: string, props: Record<string, unknown> = {}) {
             const { label, enabled, ...rest } = props
@@ -260,7 +280,8 @@ const workingCopy = (studio: FakeProject): unknown => {
         },
         addValueTrack(target: { uuid: string }, parameter: string) {
             const effect = unit.effects.find(e => e.uuid === target.uuid)
-            if (effect === undefined || parameterSpec(effect.key, parameter) === null) {
+            const key = target.uuid === unit.uuid ? "AudioUnit" : effect?.key
+            if (key === undefined || parameterSpec(key, parameter) === null) {
                 throw new RangeError(`'${parameter}' cannot be automated`)
             }
             if (unit.valueTracks.some(t => t.targetUuid === target.uuid && t.parameter === parameter)) {
@@ -274,12 +295,30 @@ const workingCopy = (studio: FakeProject): unknown => {
     return {
         get name() {return data.name},
         get bpm() {return data.bpm},
+        set bpm(value: number) {data.bpm = value},
         get timeSignature() {return data.timeSignature},
+        set timeSignature(value: { numerator: number; denominator: number }) {data.timeSignature = { ...value }},
+        addInstrumentUnit(key: string, props: { label?: string; volume?: number } = {}, instrumentProps: Record<string, unknown> = {}) {
+            const unit: FakeUnitData = {
+                uuid: uuid(), kind: "instrument", label: props.label ?? key, effects: [], valueTracks: [], noteRegions: [],
+                hasNoteTrack: true, instrumentKey: key, volume: props.volume ?? 0,
+                instrument: { key, ...instrumentProps, oscillators: [{ waveform: 2, volume: -6, octave: 0 }, { waveform: 2, volume: Number.NEGATIVE_INFINITY, octave: 0 }] },
+            }
+            data.units.push(unit)
+            return unitApi(unit)
+        },
+        addMarker(props: { position?: number; label?: string } = {}) {
+            const marker = { uuid: uuid(), position: props.position ?? 0, label: props.label ?? "" }
+            data.markers = [...(data.markers ?? []), marker]
+            return marker
+        },
         get duration() {return data.duration},
         set duration(value: number) {data.duration = value},
         get tempoTrack() {return { enabled: data.tempoEvents > 0, events: new Array(data.tempoEvents).fill({}) }},
         get audioUnits() {return data.units.map(unitApi)},
-        get markers() {return (data.markers ?? []).map(m => ({ ...m }))},
+        get markers() {
+            return (data.markers ?? []).map(m => ({ ...m, remove() {data.markers = (data.markers ?? []).filter(x => x !== m)} }))
+        },
         findAudioUnit(label: string) {
             const unit = data.units.find(u => u.label === label)
             return unit ? unitApi(unit) : null

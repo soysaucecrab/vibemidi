@@ -18,6 +18,7 @@ import {
     type Studio,
     type StudioScript,
     UserCancelledError,
+    type PieceInverse,
     type Violation,
 } from "@vibemidi/studio-link"
 import { deviceLabels, planMeasure, planRecipe, PlanError, recipeRefs, type Change, type MeasureOptions } from "./recipe-plan.ts"
@@ -27,12 +28,14 @@ export type Op =
     | { readonly op: "automation.revert"; readonly params: RevertAutomationParams }
     | { readonly op: "notes.apply"; readonly params: readonly RegionChange[] }
     | { readonly op: "notes.revert"; readonly params: readonly RegionChange[] }
+    | { readonly op: "piece.write"; readonly params: { readonly regionLabel: string; readonly from: number; readonly to: number; readonly tracks: readonly string[] } }
+    | { readonly op: "piece.revert"; readonly params: PieceInverse }
 
 export type Edit = {
     readonly id: string
     /** Shown in openDAW's undo history */
     readonly title: string
-    readonly kind: RequestKind
+    readonly kind: RequestKind | "compose"
     readonly range: { readonly from: number; readonly to: number; readonly track: string }
     readonly ops: readonly Op[]
     readonly inverse: readonly Op[]
@@ -76,7 +79,7 @@ export type ShapeSoundResult = {
 }
 
 let editCounter = 0
-const newEditId = (): string => `edit-${Date.now().toString(36)}-${(++editCounter).toString(36)}`
+export const newEditId = (): string => `edit-${Date.now().toString(36)}-${(++editCounter).toString(36)}`
 
 const runTyped = async <T>(studio: Studio, script: StudioScript): Promise<T> => {
     const value = await studio.runScript(script, { timeoutMs: 180_000 })
@@ -283,6 +286,12 @@ export type RevertResult = RevertAutomationResult | { readonly reverted: true; r
 
 /** Runs an edit's inverse, as one undo step. Refuses if the user changed what the edit made. */
 export const revertEdit = async (studio: Studio, edit: Edit): Promise<RevertResult> => {
+    const piece = edit.inverse.find(op => op.op === "piece.revert")
+    if (piece !== undefined && piece.op === "piece.revert") {
+        const { revertPiece } = await import("./compose.ts")
+        await revertPiece(studio, edit.title, piece.params)
+        return { reverted: true, notes: true }
+    }
     const notes = edit.inverse.find(op => op.op === "notes.revert")
     if (notes !== undefined && notes.op === "notes.revert") {
         const { applyNoteChanges } = await import("./transform-notes.ts")

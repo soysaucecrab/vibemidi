@@ -45,6 +45,10 @@ export const PARAMETERS: Readonly<Record<string, Readonly<Record<string, Paramet
         dry: { mapping: DEFAULT_DECIBEL, neutral: 0, unit: "dB" },
         wet: { mapping: DEFAULT_DECIBEL, neutral: -72, unit: "dB" },
     },
+    // the unit itself (AudioUnitBoxAdapter.VolumeMapper)
+    AudioUnit: {
+        volume: { mapping: decibel(-96, -9, 6), unit: "dB" },
+    },
     StereoTool: {
         volume: { mapping: decibel(-72, 0, 12), neutral: 0, unit: "dB" },
         panning: { mapping: linear(-1, 1), neutral: 0, unit: "" },

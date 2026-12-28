@@ -3,7 +3,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
-import { INSTRUMENT_RANGES, NOTE_OPS, VOCAB, type Instrument, type NoteOp } from "@vibemidi/music-core"
+import { ENSEMBLES, INSTRUMENT_RANGES, NOTE_OPS, TEXTURES, VOCAB, type Instrument, type NoteOp, type Texture } from "@vibemidi/music-core"
 import { NotConnectedError, StudioError, UserCancelledError } from "@vibemidi/studio-link"
 import {
     analyze,
@@ -13,7 +13,9 @@ import {
     getFocus,
     getSong,
     readNotes,
+    checkBlueprint,
     checkSong,
+    composeSection,
     revertEdit,
     shapeSound,
     transformNotes,
@@ -237,6 +239,63 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
             ...(args.playability === undefined ? {} : { playability: args.playability }),
         })
         return text({ ...result, note: DATA_NOTE })
+    }))
+
+    const textures = Object.keys(TEXTURES) as [Texture, ...Texture[]]
+    const blueprintSchema = z.object({
+        title: z.string().min(1).max(80),
+        key: z.string().min(1).describe('e.g. "C minor", "D major"'),
+        meter: z.tuple([z.number().int(), z.number().int()]).describe("[4, 4], [3, 4], [6, 8]"),
+        bpm: z.number().min(30).max(240),
+        ensemble: z.enum(ENSEMBLES),
+        sections: z.array(z.object({
+            name: z.string().min(1).max(40).describe("Shown as a marker, e.g. Intro, A, Toccata"),
+            bars: z.number().int().min(1).max(64),
+            texture: z.enum(textures),
+            chords: z.array(z.string().min(1)).min(1).describe("Chord symbols spread evenly: 1, 2 or 4 per bar (1 or 3 in 3/4)"),
+            dynamic: z.number().min(0).max(1).describe("0 soft to 1 full"),
+            theme: z.array(z.object({ pitch: z.string().nullable().describe('"C5", "Eb4" or null for a rest'), beats: z.number().positive().describe("Length in quarter notes") }))
+                .optional().describe("Melody for the melody texture, between C4 and C6, filling the section exactly"),
+        })).min(1).max(24),
+    })
+    const textureList = Object.entries(TEXTURES).map(([name, text]) => `- ${name}: ${text}`).join("\n")
+
+    server.registerTool("compose_section", {
+        title: "Compose a section",
+        description: "Composes one section of a blueprint and writes it into the open project as one undo step: new tracks with "
+            + "simple instruments (organ: two manuals and a pedal with a hall reverb; piano), a marker with the section name and "
+            + "dynamics automation. You decide the plan; code places every note (four-part voice leading without parallel fifths "
+            + "or octaves) and checks it. A section whose checks fail is not written: fix its chords or theme and call again. "
+            + "Call it for section 1, 2, 3... in order with the same blueprint and start_bar, so each section continues from the "
+            + "one before. Calling it again for a section replaces that section. dry_run composes and checks the whole blueprint "
+            + "without writing, for approval. Textures:\n" + textureList,
+        inputSchema: {
+            blueprint: blueprintSchema,
+            section: z.number().int().min(1).optional().describe("1-based section number; required unless dry_run"),
+            start_bar: z.number().int().min(1).optional().describe("Song bar where the piece starts (default 1)"),
+            dry_run: z.boolean().optional(),
+        },
+        annotations: { destructiveHint: false },
+    }, async args => guarded(async () => {
+        const blueprint = args.blueprint as Parameters<typeof checkBlueprint>[0]
+        if (args.dry_run === true) {
+            return text({ dry_run: true, ...checkBlueprint(blueprint, args.start_bar ?? 1) })
+        }
+        if (args.section === undefined) {return failure("section is required unless dry_run is true")}
+        const result = await composeSection(host.studio, {
+            blueprint, section: args.section, ...(args.start_bar === undefined ? {} : { startBar: args.start_bar }),
+        })
+        if (result.edit !== null) {edits.set(result.edit.id, result.edit)}
+        return text({
+            edit_id: result.edit?.id ?? null,
+            written: result.written,
+            section: result.section,
+            notes: result.notes,
+            created_tracks: result.created,
+            advice: result.advice,
+            remarks: result.remarks,
+            ...(result.written ? { listen: `Bars ${result.section.fromBar}-${result.section.toBar} in openDAW. One undo in openDAW removes this section.` } : {}),
+        })
     }))
 
     const noteOps = Object.keys(NOTE_OPS) as [NoteOp, ...NoteOp[]]
