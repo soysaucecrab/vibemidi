@@ -1,6 +1,7 @@
 import { findEntry, resolveAmount, type Expectation, type RequestKind } from "@vibemidi/music-core"
 import {
     applyAutomationScript,
+    creationProps,
     readAutomationScript,
     readRegionsScript,
     revertAutomationScript,
@@ -117,7 +118,7 @@ export const measurementNotes = (measurement: readonly SegmentMeasurement[], flo
 /** Below this a change counts as no change. */
 const SIGNIFICANT_DB = 0.5
 
-const metricChange = (segment: SegmentMeasurement, expectation: Expectation): number | null => {
+const metricChange = (segment: SegmentMeasurement, expectation: Exclude<Expectation, { metric: "difference" }>): number | null => {
     const { before, after } = segment
     if (expectation.metric === "band") {
         const a = before.bandsDb?.[expectation.band], b = after.bandsDb?.[expectation.band]
@@ -128,7 +129,7 @@ const metricChange = (segment: SegmentMeasurement, expectation: Expectation): nu
     return a === null || b === null ? null : b - a
 }
 
-const describeMetric = (expectation: Expectation): string =>
+const describeMetric = (expectation: Exclude<Expectation, { metric: "difference" }>): string =>
     expectation.metric === "band" ? BAND_NAMES[expectation.band] as string : expectation.metric === "level" ? "overall level" : "stereo side signal"
 
 /** Compares the measured change inside the range with what the recipe expects. Disagreement is reported, not hidden. */
@@ -138,6 +139,11 @@ export const expectationNotes = (
     const inside = measurement.find(segment => !segment.guard)
     if (inside === undefined || !audible(inside.before.bandsDb, floorDb)) {return []}
     return expectations.flatMap(expectation => {
+        if (expectation.metric === "difference") {
+            if (inside.differenceDb === null) {return ["Could not compare the renders inside the range."]}
+            return inside.differenceDb >= expectation.atLeastDb ? []
+                : [`Expected an audible change inside the range, but the renders differ by only ${inside.differenceDb.toFixed(1)} dB.`]
+        }
         const change = metricChange(inside, expectation)
         if (change === null) {return [`Could not measure the ${describeMetric(expectation)} inside the range.`]}
         const wanted = expectation.direction === "up" ? change >= SIGNIFICANT_DB : change <= -SIGNIFICANT_DB
@@ -203,7 +209,7 @@ export const shapeSound = async (studio: Studio, request: ShapeSoundRequest): Pr
         devices: entry.recipe.devices.map((device, i) => ({
             uuid: state.devices[i]?.state?.uuid ?? null,
             key: device.key,
-            props: { ...device.props, label: labels[i] },
+            props: creationProps(device.key, { ...device.props, label: labels[i] }),
         })),
         lanes: entry.recipe.moves.map((move, i) => ({
             device: move.device,

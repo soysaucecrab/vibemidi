@@ -26,10 +26,15 @@ export type Move = {
     readonly scale: "linear" | "log"
 }
 
-/** What the measurement inside the range should show. band: 0 = 20-250, 1 = 250-1k, 2 = 1k-4k, 3 = 4k-20k Hz */
+/**
+ * What the measurement inside the range should show. band: 0 = 20-250, 1 = 250-1k, 2 = 1k-4k, 3 = 4k-20k Hz.
+ * "difference": the after render differs from the before render by at least `atLeastDb` (relative energy), for
+ * changes that add a quiet layer (reverb, echo) or move sound around (auto-pan) without shifting band levels.
+ */
 export type Expectation =
     | { readonly metric: "band"; readonly band: 0 | 1 | 2 | 3; readonly direction: "up" | "down" }
     | { readonly metric: "level" | "side"; readonly direction: "up" | "down" }
+    | { readonly metric: "difference"; readonly atLeastDb: number }
 
 export type AutomationRecipe = {
     readonly type: "automation"
@@ -83,6 +88,10 @@ const parseMove = (value: unknown, where: string, devices: number): Move => {
 }
 
 const parseExpectation = (value: unknown, where: string): Expectation => {
+    if (isRecord(value) && value.metric === "difference") {
+        if (!isFiniteNumber(value.atLeastDb) || value.atLeastDb >= 0) {throw new TypeError(`${where}: atLeastDb must be a negative number`)}
+        return { metric: "difference", atLeastDb: value.atLeastDb }
+    }
     if (!isRecord(value) || (value.direction !== "up" && value.direction !== "down")) {
         throw new TypeError(`${where}: expectation needs direction up or down`)
     }
@@ -91,7 +100,7 @@ const parseExpectation = (value: unknown, where: string): Expectation => {
         return { metric: "band", band: value.band as 0 | 1 | 2 | 3, direction: value.direction }
     }
     if (value.metric === "level" || value.metric === "side") {return { metric: value.metric, direction: value.direction }}
-    throw new TypeError(`${where}: metric must be band, level or side`)
+    throw new TypeError(`${where}: metric must be band, level, side or difference`)
 }
 
 const parseRecipe = (value: unknown, where: string): Recipe => {

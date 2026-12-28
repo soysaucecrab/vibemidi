@@ -39,13 +39,14 @@ Always say what you act on: "Lead 5~8마디에 적용할게요."
 
 ## How much
 
-`amount` is 0..1. Omit it for the recipe's default. Map words: "조금/살짝/a little" 0.3, "완전/fully" 1.0, "더/more" the previous amount + 0.25 (cap 1). If a word could mean two different things ("어둡게"), do not ask at length: make the likelier one, say what you chose, and offer the other.
+`amount` is 0..1. Omit it for the recipe's default. Map words: "조금/살짝/a little" 0.3, "완전/fully" 1.0, "더/more" the previous amount + 0.25 (cap 1). If a word could mean two different things, do not ask at length: make the likelier one, say what you chose, and offer the other. Common pairs: "어둡게" (`dark` gentle tone change, or `muffle` strong filter); "크게" (`louder` volume, or `spacious` "크게 울리게"); "멀리" (`distant`, or just `quieter`).
 
 ## After a change
 
 - Report in 1-3 sentences: what, where, the cutoff or values the tool returned, that one undo in openDAW removes it, and the `edit_id`.
 - Offer `compare` ("before"/"after") so they can listen, and `revert`.
 - If `notes` say a part was silent or could not be checked, pass that on.
+- If `notes` say the measurement did not match what the recipe expects, say so plainly. Do not claim the effect worked.
 - If the tool refused because the sound outside the range would change, report the numbers and do not retry with a wider range unless the user asks.
 
 ## Rules

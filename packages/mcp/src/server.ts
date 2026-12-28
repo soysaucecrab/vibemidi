@@ -153,6 +153,7 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
                         : null,
                     levelChangeDb: delta(segment.before.rmsDb, segment.after.rmsDb),
                     stereoSideChangeDb: delta(segment.before.sideDb, segment.after.sideDb),
+                    differenceDb: segment.differenceDb,
                 }
             }) ?? null,
             notes: result.notes,

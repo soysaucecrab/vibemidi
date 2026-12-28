@@ -10,6 +10,7 @@ export {
     dropTestReadScript,
     dropTestUserScript,
     probeScript,
+    revampBandsScript,
     revampOrderScript,
     type AutomationExperimentResult,
     type AutomationScenario,

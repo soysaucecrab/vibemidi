@@ -108,3 +108,42 @@ export const fromAutomation = (mapping: Mapping, x: number): number => {
         }
     }
 }
+
+/**
+ * Settings that make a freshly created device leave the sound untouched. openDAW's defaults do not: a new Revamp has
+ * its high-pass on at 40 Hz, and its other bands carry +6 dB once enabled (measured, docs/findings.md).
+ * VibeMIDI lays these down first and puts a recipe's own settings on top.
+ */
+export const NEUTRAL_PROPS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+    Revamp: {
+        highPass: { enabled: false, frequency: 20 },
+        lowShelf: { enabled: false, gain: 0 },
+        lowBell: { enabled: false, gain: 0 },
+        midBell: { enabled: false, gain: 0 },
+        highBell: { enabled: false, gain: 0 },
+        highShelf: { enabled: false, gain: 0 },
+        lowPass: { enabled: false, frequency: 20_000 },
+    },
+    Reverb: { wet: -72, dry: 0, filter: 0 },
+    Delay: { wet: -72, dry: 0, filter: 0 },
+    StereoTool: { volume: 0, panning: 0, stereo: 0, invertL: false, invertR: false, swap: false },
+    Crusher: { mix: 0 },
+    Tidal: { depth: 0 },
+}
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value)
+
+/** Deep merge: values in `over` win, nested objects merge. */
+export const mergeProps = (base: Readonly<Record<string, unknown>>, over: Readonly<Record<string, unknown>>): Record<string, unknown> => {
+    const out: Record<string, unknown> = { ...base }
+    for (const [key, value] of Object.entries(over)) {
+        const current = out[key]
+        out[key] = isPlainObject(current) && isPlainObject(value) ? mergeProps(current, value) : value
+    }
+    return out
+}
+
+/** A device's creation props: the neutral baseline with the recipe's settings on top. */
+export const creationProps = (key: string, props: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+    mergeProps(NEUTRAL_PROPS[key] ?? {}, props)

@@ -232,6 +232,7 @@ describe("parseVocab", () => {
         ["a log move through zero", withRecipe({ moves: [{ ...move, atAmount1: 0 }] })],
         ["a bad scale", withRecipe({ moves: [{ ...move, scale: "cubic" }] })],
         ["a bad expectation", withRecipe({ expect: [{ metric: "band", band: 7, direction: "up" }] })],
+        ["a positive difference threshold", withRecipe({ expect: [{ metric: "difference", atLeastDb: 3 }] })],
         ["a default outside the range", [{ ...valid, defaultAmount: 2 }]],
         ["a range past 1", [{ ...valid, amountRange: [0, 2] }]],
         ["empty word lists", [{ ...valid, expressions: { ko: [] } }]],

@@ -164,8 +164,8 @@ describe("planMeasure", () => {
 describe("measurement notes", () => {
     const levels = (bandsDb: number[] | null, rmsDb: number | null = null, sideDb: number | null = null) =>
         ({ seconds: 1, rmsDb, peakDb: null, bandsDb, sideDb })
-    const segment = (name: string, guard: boolean, before: ReturnType<typeof levels>, after = before) =>
-        ({ name, from: 0, to: 1, guard, before, after })
+    const segment = (name: string, guard: boolean, before: ReturnType<typeof levels>, after = before, differenceDb: number | null = null) =>
+        ({ name, from: 0, to: 1, guard, before, after, differenceDb })
 
     it("flags silent segments and keeps quiet about audible ones", () => {
         expect(measurementNotes([
@@ -185,6 +185,13 @@ describe("measurement notes", () => {
             .toEqual(["Expected the 20-250 Hz to go up, measured 0.0 dB."])
         expect(expectationNotes([inside], [{ metric: "side", direction: "up" }], -80)[0]).toContain("may be mono")
         expect(expectationNotes([inside], [{ metric: "level", direction: "down" }], -80)).toEqual([])
+    })
+
+    it("judges added layers by the difference between renders", () => {
+        const flat = levels([-20, -20, -20, -20], -18, -30)
+        expect(expectationNotes([segment("inside", false, flat, flat, -14.2)], [{ metric: "difference", atLeastDb: -30 }], -80)).toEqual([])
+        expect(expectationNotes([segment("inside", false, flat, flat, -48)], [{ metric: "difference", atLeastDb: -30 }], -80))
+            .toEqual(["Expected an audible change inside the range, but the renders differ by only -48.0 dB."])
     })
 })
 

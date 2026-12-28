@@ -1,4 +1,4 @@
-import { describeChanges, EditError, shapeSound } from "@vibemidi/tools"
+import { describeChanges, EditError, revertEdit, shapeSound } from "@vibemidi/tools"
 import { VOCAB } from "@vibemidi/music-core"
 import {
     automationExperimentScript,
@@ -7,6 +7,7 @@ import {
     dropTestReadScript,
     dropTestUserScript,
     probeScript,
+    revampBandsScript,
     revampOrderScript,
     Studio,
     StudioError,
@@ -22,7 +23,7 @@ export const EXIT_FAILED = 1
 export const EXIT_TOOLS_CHANGED = 2
 export const EXIT_USAGE = 64
 
-export const COMMANDS = ["context", "probe", "muffle", "shape", "demo", "revamp-order", "automation-test", "drop-test"] as const
+export const COMMANDS = ["context", "probe", "muffle", "shape", "recipe-check", "revamp-bands", "demo", "revamp-order", "automation-test", "drop-test"] as const
 export type CommandName = (typeof COMMANDS)[number]
 
 export const isCommand = (value: string): value is CommandName => (COMMANDS as readonly string[]).includes(value)
@@ -34,7 +35,9 @@ Commands:
   probe            Run a read-only script that lists the project's units
   muffle           Muffle bars of one track: --track <name> --from <bar> --to <bar> [--amount 0..1] [--no-measure]
   shape            Like muffle with any recipe: --recipe <id> (see the list below) and the same options
-  demo             Put a "Lead" arpeggio on an empty project (development fixture)
+  recipe-check     Apply and revert every recipe on --track/--from/--to, and report what was measured
+  demo             Put "Lead" and "Stereo Lead" arpeggios on an empty or fixture-only project
+  revamp-bands     Read every band of the Revamp devices on --track (read-only)
   revamp-order     Measure the Revamp low-pass slope for order 0..3 in a throwaway project
   automation-test  Measure automation outside its region in a throwaway project
   drop-test        Check whether openDAW drops a script's change when the studio changed meanwhile (edits Lead: undo after)
@@ -55,6 +58,8 @@ const SILENT_DB = -80
 
 export type MuffleOptions = {
     readonly recipe: string
+    /** recipe-check: run only this recipe */
+    readonly only?: string
     readonly track: string
     readonly fromBar: number
     readonly toBar: number
@@ -105,6 +110,55 @@ const run: Record<CommandName, (studio: Studio, deps: CommandDeps) => Promise<un
         return studio.runScript(probeScript())
     },
     shape: async (studio, deps) => run.muffle(studio, deps),
+    "recipe-check": async (studio, deps) => {
+        const options = deps.muffle
+        if (options === undefined) {throw new EditError("recipe-check needs --track, --from and --to")}
+        const rows = []
+        for (const entry of VOCAB.filter(e => options.only === undefined || e.id === options.only)) {
+            try {
+                const result = await shapeSound(studio, {
+                    track: options.track, fromBar: options.fromBar, toBar: options.toBar, recipe: entry.id,
+                })
+                const inside = result.measurement?.find(segment => !segment.guard)
+                const guards = result.measurement?.filter(segment => segment.guard) ?? []
+                const diff = (a: number | null | undefined, b: number | null | undefined) =>
+                    a === null || a === undefined || b === null || b === undefined ? null : Math.round(10 * (b - a)) / 10
+                const worstGuard = Math.max(0, ...guards.flatMap(g => [
+                    ...(g.before.bandsDb ?? []).map((level, i) => Math.abs(diff(level, g.after.bandsDb?.[i]) ?? 0)),
+                    Math.abs(diff(g.before.sideDb, g.after.sideDb) ?? 0),
+                ]))
+                const bands = entry.recipe.devices.some(device => device.key === "Revamp")
+                    ? await studio.runScript(revampBandsScript(options.track)) : null
+                await revertEdit(studio, result.edit)
+                const row = {
+                    revamp: bands,
+                    recipe: entry.id,
+                    ok: result.notes.length === 0,
+                    changes: describeChanges(result.changes),
+                    insideBandsDb: inside?.before.bandsDb?.map((level, i) => diff(level, inside.after.bandsDb?.[i])) ?? null,
+                    insideLevelDb: diff(inside?.before.rmsDb, inside?.after.rmsDb),
+                    insideSideDb: diff(inside?.before.sideDb, inside?.after.sideDb),
+                    insideDifferenceDb: inside?.differenceDb ?? null,
+                    worstGuardDb: worstGuard,
+                    guards: guards.map(g => ({
+                        segment: g.name,
+                        bandsDb: g.before.bandsDb?.map((level, i) => diff(level, g.after.bandsDb?.[i])) ?? null,
+                        sideDb: diff(g.before.sideDb, g.after.sideDb),
+                    })),
+                    notes: result.notes,
+                }
+                rows.push(row)
+                deps.err(`${row.ok ? "ok  " : "NOTE"} ${entry.id.padEnd(10)} bands ${JSON.stringify(row.insideBandsDb)} level ${row.insideLevelDb} `
+                    + `side ${row.insideSideDb} diff ${row.insideDifferenceDb} guard ${row.worstGuardDb}${row.notes.length ? `  ${row.notes.join(" ")}` : ""}`)
+            } catch (error) {
+                const message = error instanceof Error ? error.message : String(error)
+                rows.push({ recipe: entry.id, ok: false, error: message })
+                deps.err(`FAIL ${entry.id.padEnd(10)} ${message}`)
+                if (error instanceof UserCancelledError) {break}
+            }
+        }
+        return rows
+    },
     muffle: async (studio, deps) => {
         const options = deps.muffle
         if (options === undefined) {throw new EditError("muffle needs --track, --from and --to")}
@@ -139,6 +193,7 @@ const run: Record<CommandName, (studio: Studio, deps: CommandDeps) => Promise<un
         deps.err(`before ${JSON.stringify(before)}; B (user) ${JSON.stringify(b)}; A (delayed) ${JSON.stringify(resultA)}; after ${JSON.stringify(after)}`)
         return { before, b, a: resultA, after }
     },
+    "revamp-bands": async (studio, deps) => studio.runScript(revampBandsScript(deps.muffle?.track ?? "Lead")),
     demo: async studio => {
         await studio.beginTask("VibeMIDI: demo song")
         return studio.runScript(demoSongScript())
@@ -256,14 +311,19 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
     if (typeof port === "string") {return { ok: false, message: port }}
     if (typeof wait === "string") {return { ok: false, message: wait }}
     const base = { ok: true as const, command, port, waitMs: wait * 1000 }
-    if (command !== "muffle" && command !== "shape") {
+    if (command === "revamp-bands") {
+        const track = values.get("--track")
+        return track === undefined ? { ok: false, message: "revamp-bands needs --track" }
+            : { ...base, muffle: { recipe: "muffle", track, fromBar: 1, toBar: 1, measure: false } }
+    }
+    if (command !== "muffle" && command !== "shape" && command !== "recipe-check") {
         const stray = [...values.keys(), ...flags].find(flag => !["--port", "--wait"].includes(flag))
         return stray === undefined ? base : { ok: false, message: `${stray} only applies to muffle and shape` }
     }
-    const recipe = command === "muffle" ? "muffle" : values.get("--recipe")
+    const recipe = command === "muffle" ? "muffle" : values.get("--recipe") ?? (command === "recipe-check" ? "muffle" : undefined)
     if (recipe === undefined) {return { ok: false, message: "shape needs --recipe <id>" }}
     if (!VOCAB.some(entry => entry.id === recipe)) {return { ok: false, message: `Unknown recipe ${recipe}. Recipes: ${VOCAB.map(e => e.id).join(", ")}` }}
-    if (command === "muffle" && values.has("--recipe")) {return { ok: false, message: "--recipe only applies to shape" }}
+    if (command === "muffle" && values.has("--recipe")) {return { ok: false, message: "--recipe only applies to shape and recipe-check" }}
     const track = values.get("--track")
     if (track === undefined || track.trim() === "") {return { ok: false, message: "muffle needs --track <name>" }}
     const fromBar = wholeNumber("--from", values.get("--from"), 1)
@@ -276,6 +336,10 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
     if (amount !== undefined && !(amount >= 0 && amount <= 1)) {return { ok: false, message: "--amount must be between 0 and 1" }}
     return {
         ...base,
-        muffle: { recipe, track, fromBar, toBar, measure: !flags.has("--no-measure"), ...(amount === undefined ? {} : { amount }) },
+        muffle: {
+            recipe, track, fromBar, toBar, measure: !flags.has("--no-measure"),
+            ...(amount === undefined ? {} : { amount }),
+            ...(command === "recipe-check" && values.has("--recipe") ? { only: recipe } : {}),
+        },
     }
 }

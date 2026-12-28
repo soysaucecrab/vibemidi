@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { fromAutomation, parameterSpec, PARAMETERS, toAutomation } from "../src/index.ts"
+import { creationProps, fromAutomation, mergeProps, NEUTRAL_PROPS, parameterSpec, PARAMETERS, toAutomation } from "../src/index.ts"
 
 describe("parameter mappings", () => {
     it("matches the Revamp frequency mapping measured in M0", () => {
@@ -51,5 +51,35 @@ describe("parameter mappings", () => {
                 }
             }
         }
+    })
+})
+
+describe("neutral creation props", () => {
+    it("turns every Revamp band off unless a recipe turns it on", () => {
+        const props = creationProps("Revamp", { label: "VibeMIDI Muffle", lowPass: { enabled: true, order: 1 } })
+        expect(props).toMatchObject({
+            label: "VibeMIDI Muffle",
+            highPass: { enabled: false },
+            lowShelf: { enabled: false, gain: 0 },
+            lowPass: { enabled: true, frequency: 20_000, order: 1 },
+        })
+    })
+
+    it("rests every neutral parameter at its neutral value", () => {
+        for (const [device, parameters] of Object.entries(PARAMETERS)) {
+            for (const [path, spec] of Object.entries(parameters)) {
+                if (spec.neutral === undefined) {continue}
+                const value = path.split(".").reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], NEUTRAL_PROPS[device])
+                expect(value, `${device}.${path}`).toBe(spec.neutral)
+            }
+        }
+    })
+
+    it("merges nested objects and keeps arrays whole", () => {
+        expect(mergeProps({ a: { b: 1, c: 2 }, d: [1, 2] }, { a: { c: 3 }, d: [9] })).toEqual({ a: { b: 1, c: 3 }, d: [9] })
+    })
+
+    it("leaves unknown devices to the recipe", () => {
+        expect(creationProps("Mystery", { x: 1 })).toEqual({ x: 1 })
     })
 })

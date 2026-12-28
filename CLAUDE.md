@@ -39,8 +39,9 @@ TypeScript strict, ESM, npm workspaces, Vitest, MCP. 새 의존성은 이유를 
 npm test              전체 단위 테스트
 npm run typecheck
 npm run lint
-npm run cli -- <명령>  context, probe(읽기), muffle --track --from --to [--amount] [--no-measure], demo(빈 프로젝트에 Lead),
-                      revamp-order, automation-test, drop-test(실험)
+npm run cli -- <명령>  context, probe(읽기), muffle|shape --recipe <id> --track --from --to [--amount] [--no-measure],
+                      recipe-check [--recipe <id>] --track --from --to (모든 처방 적용·측정·되돌리기, openDAW 업데이트 뒤 회귀 확인용),
+                      demo(빈/데모 프로젝트에 Lead, Stereo Lead), revamp-bands --track, revamp-order, automation-test, drop-test(실험)
 npm run mcp           MCP 서버를 stdio로 실행 (VIBEMIDI_PORT로 포트 변경)
 ```
 
@@ -73,6 +74,8 @@ npm run mcp           MCP 서버를 stdio로 실행 (VIBEMIDI_PORT로 포트 변
 - 취소 뒤에는 `run_script`만 막히고, 다음 `begin_task`가 풀어 준다.
 - 자동화 값은 0~1. Revamp 주파수는 `ln(hz / 20) / ln(1000)`.
 - Revamp 로우/하이패스 `order` k는 12×(k+1) dB/oct이고, 차단 주파수에서 −3×(k+1)dB다. `Api.ts` 주석(6~24dB)은 틀렸다(실측).
+- 새 Revamp는 하이패스(40Hz)와 로우패스가 켜져 있고, 꺼진 셸프·벨에는 +6dB가 들어 있다. 장치를 만들 때는 `NEUTRAL_PROPS`를 먼저 깐다.
+- 자동화 값 매핑(선형, 지수, 데시벨)은 `studio-link/parameters.ts`에 있다. 새 파라미터를 쓰려면 openDAW 어댑터(`*DeviceBoxAdapter.ts`)의 `ValueMapping`을 읽고 표에 더한다.
 - 반복 구간이 꺼져 있어도 `loop.from`/`to`에는 값이 있다. `enabled`를 먼저 본다.
 - 자동화가 있는 파라미터는 구간 밖에서 가장 가까운 구간 끝 값을 유지한다. 구간은 양 끝을 쉬는 값으로 끝낸다. 장치 `enabled`는 자동화할 수 없다.
 - openDAW는 `run_script`를 동시에 실행하고, 그 사이 곡이 바뀌면 `openInStudio`를 조용히 버린다. `Studio`가 호출을 하나씩 보내고, 쓴 뒤에는 반드시 다시 읽는다.

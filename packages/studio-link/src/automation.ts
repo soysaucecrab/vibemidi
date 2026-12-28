@@ -131,7 +131,12 @@ export type Levels = {
     readonly sideDb: number | null
 }
 
-export type SegmentMeasurement = MeasureSegment & { readonly before: Levels; readonly after: Levels }
+export type SegmentMeasurement = MeasureSegment & {
+    readonly before: Levels
+    readonly after: Levels
+    /** Energy of (after - before), sample by sample, relative to the before energy, dB. Null when silent */
+    readonly differenceDb: number | null
+}
 
 /** metric: a band index 0..3, or "side" for the stereo side signal */
 export type Violation = {
@@ -219,6 +224,20 @@ const measureAudio = (audio, fromSeconds, toSeconds) => {
         bandsDb: blocks > 0 ? bands.map(power => toDb(power / norm)) : null,
         sideDb: stereo && count > 0 ? toDb(side / count) : null
     }
+}
+const differenceDb = (a, b, fromSeconds, toSeconds) => {
+    const rate = a.sampleRate, count = Math.min(a.frames[0].length, b.frames[0].length)
+    const start = Math.max(0, Math.floor(fromSeconds * rate)), end = Math.min(count, Math.floor(toSeconds * rate))
+    let base = 0, diff = 0
+    for (let c = 0; c < Math.min(a.frames.length, b.frames.length); c++) {
+        const x = a.frames[c], y = b.frames[c]
+        for (let i = start; i < end; i++) {
+            base += x[i] * x[i]
+            const d = y[i] - x[i]
+            diff += d * d
+        }
+    }
+    return base > 0 ? toDb(diff / base) : null
 }
 const findViolations = (plan, before, after) => {
     const out = []
@@ -314,10 +333,10 @@ const render = async () => {
         project.duration = songDuration
     }
 }
-let before = null
+let before = null, beforeAudio = null
 if (P.measure) {
-    const audio = await render()
-    before = P.measure.segments.map(s => measureAudio(audio, s.from, s.to))
+    beforeAudio = await render()
+    before = P.measure.segments.map(s => measureAudio(beforeAudio, s.from, s.to))
 }
 const devices = P.devices.map((device, i) => existing[i] === null
     ? {effect: unit.addAudioEffect(device.key, device.props), created: true}
@@ -339,7 +358,9 @@ let measurement = null
 if (P.measure) {
     const audio = await render()
     const after = P.measure.segments.map(s => measureAudio(audio, s.from, s.to))
-    measurement = P.measure.segments.map((segment, i) => ({...segment, before: before[i], after: after[i]}))
+    measurement = P.measure.segments.map((segment, i) => ({
+        ...segment, before: before[i], after: after[i], differenceDb: differenceDb(beforeAudio, audio, segment.from, segment.to)
+    }))
     const violations = findViolations(P.measure, before, after)
     if (violations.length > 0) {return {applied: false, reason: "outside-changed", measurement, violations}}
 }

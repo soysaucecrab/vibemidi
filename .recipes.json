@@ -1,0 +1,295 @@
+[
+  {
+    "recipe": "muffle",
+    "ok": true,
+    "changes": "Revamp lowPass.frequency 20000 Hz -> 732 Hz",
+    "insideBandsDb": [
+      0.1,
+      1.6,
+      -12.7,
+      -59.2
+    ],
+    "insideLevelDb": 0.7,
+    "insideSideDb": -1.8,
+    "worstGuardDb": 0.4,
+    "notes": []
+  },
+  {
+    "recipe": "dark",
+    "ok": true,
+    "changes": "Revamp highShelf.gain 0 dB -> -7.5 dB",
+    "insideBandsDb": [
+      -0.5,
+      -0.6,
+      -1.8,
+      -7.1
+    ],
+    "insideLevelDb": -0.6,
+    "insideSideDb": -0.2,
+    "worstGuardDb": 0.4,
+    "notes": []
+  },
+  {
+    "recipe": "bright",
+    "ok": true,
+    "changes": "Revamp highShelf.gain 0 dB -> 5.5 dB",
+    "insideBandsDb": [
+      -0.6,
+      -1,
+      0.3,
+      3.4
+    ],
+    "insideLevelDb": -0.7,
+    "insideSideDb": 0.1,
+    "worstGuardDb": 0.4,
+    "notes": []
+  },
+  {
+    "recipe": "clear",
+    "ok": true,
+    "changes": "Revamp midBell.gain 0 dB -> 5 dB",
+    "insideBandsDb": [
+      -0.6,
+      -1.1,
+      3,
+      2.5
+    ],
+    "insideLevelDb": -0.6,
+    "insideSideDb": 0.7,
+    "worstGuardDb": 0.4,
+    "notes": []
+  },
+  {
+    "recipe": "warm",
+    "ok": true,
+    "changes": "Revamp lowShelf.gain 0 dB -> 3.5 dB; Revamp highShelf.gain 0 dB -> -3.5 dB",
+    "insideBandsDb": [
+      1.1,
+      0.3,
+      -0.1,
+      -1.4
+    ],
+    "insideLevelDb": 0.7,
+    "insideSideDb": 1,
+    "worstGuardDb": 0.4,
+    "notes": []
+  },
+  {
+    "recipe": "thin",
+    "ok": true,
+    "changes": "Revamp highPass.frequency 20 Hz -> 324 Hz",
+    "insideBandsDb": [
+      -5.5,
+      -3.5,
+      0.5,
+      0
+    ],
+    "insideLevelDb": -4,
+    "insideSideDb": -3,
+    "worstGuardDb": 0.3,
+    "notes": []
+  },
+  {
+    "recipe": "telephone",
+    "ok": true,
+    "changes": "Revamp highPass.frequency 20 Hz -> 502 Hz; Revamp lowPass.frequency 20000 Hz -> 3548 Hz",
+    "insideBandsDb": [
+      -5.3,
+      -2.2,
+      -0.8,
+      -14
+    ],
+    "insideLevelDb": -3.3,
+    "insideSideDb": -5.8,
+    "worstGuardDb": 0.3,
+    "notes": []
+  },
+  {
+    "recipe": "heavy",
+    "ok": true,
+    "changes": "Revamp lowShelf.gain 0 dB -> 5.5 dB",
+    "insideBandsDb": [
+      0.8,
+      -0.1,
+      0,
+      0
+    ],
+    "insideLevelDb": 0.3,
+    "insideSideDb": 0.5,
+    "worstGuardDb": 0.4,
+    "notes": []
+  },
+  {
+    "recipe": "spacious",
+    "ok": false,
+    "changes": "Reverb wet -72 dB -> -15 dB",
+    "insideBandsDb": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "insideLevelDb": 0,
+    "insideSideDb": 0.1,
+    "worstGuardDb": 0,
+    "notes": [
+      "Expected the overall level to go up, measured 0.0 dB."
+    ]
+  },
+  {
+    "recipe": "distant",
+    "ok": true,
+    "changes": "Revamp highShelf.gain 0 dB -> -6.5 dB; Reverb dry 0 dB -> -7.5 dB; Reverb wet -72 dB -> -14 dB",
+    "insideBandsDb": [
+      -3.1,
+      -2.5,
+      -8.7,
+      -13.2
+    ],
+    "insideLevelDb": -2.9,
+    "insideSideDb": -7.5,
+    "worstGuardDb": 0.4,
+    "notes": []
+  },
+  {
+    "recipe": "echo",
+    "ok": false,
+    "changes": "Delay wet -72 dB -> -16 dB",
+    "insideBandsDb": [
+      0.1,
+      0.2,
+      0.5,
+      0.5
+    ],
+    "insideLevelDb": 0.1,
+    "insideSideDb": 0,
+    "worstGuardDb": 0,
+    "notes": [
+      "Expected the overall level to go up, measured 0.1 dB."
+    ]
+  },
+  {
+    "recipe": "wide",
+    "ok": true,
+    "changes": "StereoTool stereo 0 -> 0.5",
+    "insideBandsDb": [
+      -2.3,
+      -1.8,
+      -6,
+      -6
+    ],
+    "insideLevelDb": -2.1,
+    "insideSideDb": 3.5,
+    "worstGuardDb": 0,
+    "notes": []
+  },
+  {
+    "recipe": "narrow",
+    "ok": true,
+    "changes": "StereoTool stereo 0 -> -0.79",
+    "insideBandsDb": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "insideLevelDb": 0,
+    "insideSideDb": -13.6,
+    "worstGuardDb": 0,
+    "notes": []
+  },
+  {
+    "recipe": "louder",
+    "ok": true,
+    "changes": "StereoTool volume 0 dB -> 3.75 dB",
+    "insideBandsDb": [
+      2,
+      2,
+      3.8,
+      3.8
+    ],
+    "insideLevelDb": 2.1,
+    "insideSideDb": 3.8,
+    "worstGuardDb": 0,
+    "notes": []
+  },
+  {
+    "recipe": "quieter",
+    "ok": true,
+    "changes": "StereoTool volume 0 dB -> -9 dB",
+    "insideBandsDb": [
+      -3.1,
+      -2.2,
+      -8.9,
+      -9
+    ],
+    "insideLevelDb": -2.8,
+    "insideSideDb": -9,
+    "worstGuardDb": 0,
+    "notes": []
+  },
+  {
+    "recipe": "lofi",
+    "ok": true,
+    "changes": "Crusher mix 0 -> 0.72",
+    "insideBandsDb": [
+      -0.1,
+      0.9,
+      -3.2,
+      2
+    ],
+    "insideLevelDb": 0.3,
+    "insideSideDb": -1.3,
+    "worstGuardDb": 0,
+    "notes": []
+  },
+  {
+    "recipe": "tremolo",
+    "ok": true,
+    "changes": "Tidal depth 0 -> 0.6",
+    "insideBandsDb": [
+      -1.3,
+      -1,
+      -3.3,
+      -2.7
+    ],
+    "insideLevelDb": -1.2,
+    "insideSideDb": -2.6,
+    "worstGuardDb": 0,
+    "notes": []
+  },
+  {
+    "recipe": "autopan",
+    "ok": false,
+    "changes": "Tidal depth 0 -> 0.76",
+    "insideBandsDb": [
+      -1.7,
+      -1.3,
+      -3.9,
+      -4
+    ],
+    "insideLevelDb": -1.6,
+    "insideSideDb": -2.5,
+    "worstGuardDb": 0,
+    "notes": [
+      "Expected the stereo side signal to go up, measured -2.5 dB."
+    ]
+  },
+  {
+    "recipe": "nasal",
+    "ok": false,
+    "changes": "Revamp midBell.gain 0 dB -> 8 dB",
+    "insideBandsDb": [
+      -0.7,
+      -0.7,
+      1.4,
+      0.1
+    ],
+    "insideLevelDb": -0.6,
+    "insideSideDb": 2,
+    "worstGuardDb": 0.4,
+    "notes": [
+      "Expected the 250 Hz-1 kHz to go up, measured -0.7 dB."
+    ]
+  }
+]

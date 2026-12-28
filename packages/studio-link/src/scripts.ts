@@ -205,23 +205,22 @@ scenarios.push(await render("device lane: Revamp bypassed, bar 2 enabled, low-pa
 return {probes: PROBES, scenarios}`
 
 export type DemoSongResult =
-    | { readonly created: true; readonly unit: string; readonly bars: number; readonly notes: number }
-    | { readonly created: false; readonly reason: "not-empty"; readonly units: readonly string[] }
+    | { readonly created: readonly string[]; readonly units: readonly string[] }
+    | { readonly created: false; readonly reason: "not-a-fixture"; readonly units: readonly string[] }
 
 /**
- * Development fixture: puts a bright "Lead" arpeggio on an empty project, so muffle has something to act on.
- * Refuses when the project already has instruments, so it never touches a real song.
+ * Development fixture: makes sure the project has a mono "Lead" and a stereo (3-voice unison) "Stereo Lead"
+ * arpeggio, so recipes have something to act on. Refuses unless every instrument in the project is such a fixture,
+ * so it never touches a real song.
  */
 export const demoSongScript = (bars = 12): StudioScript => script`
 const BARS = ${bars}
+const FIXTURE = "VibeMIDI demo"
 const project = await openDAW.getProject()
-if (project.instrumentUnits.length > 0) {
-    return {created: false, reason: "not-empty", units: project.audioUnits.map(unit => unit.label)}
-}
-project.bpm = 120
-const lead = project.addInstrumentUnit("Vaporisateur", {label: "Lead", volume: -9},
-    {cutoff: 12000, resonance: 0.3, attack: 0.002, decay: 0.2, sustain: 0.6, release: 0.15})
-lead.instrument.oscillators[0].waveform = ClassicWaveform.saw
+const units = project.audioUnits.map(unit => unit.label)
+const fixtureOnly = project.instrumentUnits.every(unit =>
+    unit.noteTracks.length > 0 && unit.noteTracks.every(track => track.regions.every(region => region.label === FIXTURE)))
+if (!fixtureOnly) {return {created: false, reason: "not-a-fixture", units}}
 const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]
 const EIGHTH = PPQN.Quarter / 2
 const notes = []
@@ -230,9 +229,19 @@ for (let bar = 0; bar < BARS; bar++) {
     const pattern = [chord[0], chord[1], chord[2], chord[1] + 12, chord[2] + 12, chord[1] + 12, chord[2], chord[1]]
     pattern.forEach((pitch, i) => notes.push({position: bar * PPQN.Bar + i * EIGHTH, duration: EIGHTH - 40, pitch, velocity: 0.8}))
 }
-lead.noteTracks[0].addRegion({position: 0, duration: PPQN.Bar * BARS, label: "VibeMIDI demo"}).addEvents(notes)
-project.openInStudio()
-return {created: true, unit: lead.label, bars: BARS, notes: notes.length}`
+const created = []
+const add = (label, unison) => {
+    if (project.findAudioUnit(label) !== null) {return}
+    const unit = project.addInstrumentUnit("Vaporisateur", {label, volume: -9},
+        {cutoff: 12000, resonance: 0.3, attack: 0.002, decay: 0.2, sustain: 0.6, release: 0.15, ...unison})
+    unit.instrument.oscillators[0].waveform = ClassicWaveform.saw
+    unit.noteTracks[0].addRegion({position: 0, duration: PPQN.Bar * BARS, label: FIXTURE}).addEvents(notes)
+    created.push(label)
+}
+add("Lead", {})
+add("Stereo Lead", {unisonCount: 3, unisonDetune: 12, unisonStereo: 1})
+if (created.length > 0) {project.openInStudio()}
+return {created, units: project.audioUnits.map(unit => unit.label)}`
 
 /**
  * Experiment, part A: takes a copy, waits, changes the unit's volume, then calls openInStudio. Run part B while A
@@ -262,6 +271,18 @@ export const dropTestReadScript = (unitLabel: string): StudioScript => script`
 const project = await openDAW.getProject()
 const unit = project.findAudioUnit(${unitLabel})
 return unit === null ? {error: "unit not found"} : {volume: unit.volume, mute: unit.mute}`
+
+/** Read-only: every band of the Revamp devices on a unit, to see what a device does at rest. */
+export const revampBandsScript = (unitLabel: string): StudioScript => script`
+const project = await openDAW.getProject()
+const unit = project.findAudioUnit(${unitLabel})
+if (unit === null) {return {error: "unit not found"}}
+const band = b => ({enabled: b.enabled, frequency: b.frequency, gain: b.gain, q: b.q, order: b.order})
+return unit.audioEffects.filter(effect => effect.key === "Revamp").map(effect => ({
+    label: effect.label,
+    highPass: band(effect.highPass), lowShelf: band(effect.lowShelf), lowBell: band(effect.lowBell),
+    midBell: band(effect.midBell), highBell: band(effect.highBell), highShelf: band(effect.highShelf), lowPass: band(effect.lowPass)
+}))`
 
 /** Read-only: project summary. Does not call openInStudio, so it changes nothing. */
 export const probeScript = (): StudioScript => script`

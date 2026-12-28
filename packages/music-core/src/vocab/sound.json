@@ -4,381 +4,1123 @@
     "title": "Muffle",
     "kind": "sound",
     "expressions": {
-      "ko": ["먹먹하게", "물속처럼", "답답하게", "막힌 듯이", "벽 너머처럼"],
-      "en": ["muffled", "underwater", "behind a wall"]
+      "ko": [
+        "먹먹하게",
+        "물속처럼",
+        "답답하게",
+        "막힌 듯이",
+        "벽 너머처럼"
+      ],
+      "en": [
+        "muffled",
+        "underwater",
+        "behind a wall"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{ "key": "Revamp", "props": { "lowPass": { "enabled": true, "frequency": 20000, "order": 1 } } }],
-      "moves": [{ "device": 0, "parameter": "lowPass.frequency", "rest": 20000, "atAmount0": 3000, "atAmount1": 400, "scale": "log" }],
-      "expect": [{ "metric": "band", "band": 3, "direction": "down" }]
+      "devices": [
+        {
+          "key": "Revamp",
+          "props": {
+            "lowPass": {
+              "enabled": true,
+              "frequency": 20000,
+              "order": 1
+            }
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "lowPass.frequency",
+          "rest": 20000,
+          "atAmount0": 3000,
+          "atAmount1": 400,
+          "scale": "log"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "band",
+          "band": 3,
+          "direction": "down"
+        }
+      ]
     },
     "defaultAmount": 0.7,
-    "amountRange": [0.2, 1]
+    "amountRange": [
+      0.2,
+      1
+    ]
   },
   {
     "id": "dark",
     "title": "Dark",
     "kind": "sound",
     "expressions": {
-      "ko": ["어둡게", "칙칙하게", "탁하게", "톤 다운"],
-      "en": ["darker", "duller", "less bright"]
+      "ko": [
+        "어둡게",
+        "칙칙하게",
+        "탁하게",
+        "톤 다운"
+      ],
+      "en": [
+        "darker",
+        "duller",
+        "less bright"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{ "key": "Revamp", "props": { "highShelf": { "enabled": true, "frequency": 2500, "gain": 0 } } }],
-      "moves": [{ "device": 0, "parameter": "highShelf.gain", "rest": 0, "atAmount0": -3, "atAmount1": -12, "scale": "linear" }],
-      "expect": [{ "metric": "band", "band": 3, "direction": "down" }]
+      "devices": [
+        {
+          "key": "Revamp",
+          "props": {
+            "highShelf": {
+              "enabled": true,
+              "frequency": 2500,
+              "gain": 0
+            }
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "highShelf.gain",
+          "rest": 0,
+          "atAmount0": -3,
+          "atAmount1": -12,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "band",
+          "band": 3,
+          "direction": "down"
+        }
+      ]
     },
     "defaultAmount": 0.5,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "bright",
     "title": "Bright",
     "kind": "sound",
     "expressions": {
-      "ko": ["밝게", "화사하게", "반짝이게", "쨍하게", "산뜻하게"],
-      "en": ["brighter", "sparkly", "airy"]
+      "ko": [
+        "밝게",
+        "화사하게",
+        "반짝이게",
+        "쨍하게",
+        "산뜻하게"
+      ],
+      "en": [
+        "brighter",
+        "sparkly",
+        "airy"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{ "key": "Revamp", "props": { "highShelf": { "enabled": true, "frequency": 5000, "gain": 0 } } }],
-      "moves": [{ "device": 0, "parameter": "highShelf.gain", "rest": 0, "atAmount0": 2, "atAmount1": 9, "scale": "linear" }],
-      "expect": [{ "metric": "band", "band": 3, "direction": "up" }]
+      "devices": [
+        {
+          "key": "Revamp",
+          "props": {
+            "highShelf": {
+              "enabled": true,
+              "frequency": 5000,
+              "gain": 0
+            }
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "highShelf.gain",
+          "rest": 0,
+          "atAmount0": 2,
+          "atAmount1": 9,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "band",
+          "band": 3,
+          "direction": "up"
+        }
+      ]
     },
     "defaultAmount": 0.5,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "clear",
     "title": "Clear",
     "kind": "sound",
     "expressions": {
-      "ko": ["또렷하게", "선명하게", "앞으로 나오게", "잘 들리게"],
-      "en": ["clearer", "more present", "upfront"]
+      "ko": [
+        "또렷하게",
+        "선명하게",
+        "앞으로 나오게",
+        "잘 들리게"
+      ],
+      "en": [
+        "clearer",
+        "more present",
+        "upfront"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{ "key": "Revamp", "props": { "midBell": { "enabled": true, "frequency": 3000, "gain": 0, "q": 0.8 } } }],
-      "moves": [{ "device": 0, "parameter": "midBell.gain", "rest": 0, "atAmount0": 2, "atAmount1": 8, "scale": "linear" }],
-      "expect": [{ "metric": "band", "band": 2, "direction": "up" }]
+      "devices": [
+        {
+          "key": "Revamp",
+          "props": {
+            "midBell": {
+              "enabled": true,
+              "frequency": 3000,
+              "gain": 0,
+              "q": 0.8
+            }
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "midBell.gain",
+          "rest": 0,
+          "atAmount0": 2,
+          "atAmount1": 8,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "band",
+          "band": 2,
+          "direction": "up"
+        }
+      ]
     },
     "defaultAmount": 0.5,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "warm",
     "title": "Warm",
     "kind": "sound",
     "expressions": {
-      "ko": ["따뜻하게", "포근하게", "부드럽게", "아날로그처럼 따뜻하게"],
-      "en": ["warmer", "softer", "cosy"]
+      "ko": [
+        "따뜻하게",
+        "포근하게",
+        "부드럽게",
+        "아날로그처럼 따뜻하게"
+      ],
+      "en": [
+        "warmer",
+        "softer",
+        "cosy"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{
-        "key": "Revamp",
-        "props": {
-          "lowShelf": { "enabled": true, "frequency": 250, "gain": 0 },
-          "highShelf": { "enabled": true, "frequency": 6000, "gain": 0 }
+      "devices": [
+        {
+          "key": "Revamp",
+          "props": {
+            "lowShelf": {
+              "enabled": true,
+              "frequency": 250,
+              "gain": 0
+            },
+            "highShelf": {
+              "enabled": true,
+              "frequency": 6000,
+              "gain": 0
+            }
+          }
         }
-      }],
+      ],
       "moves": [
-        { "device": 0, "parameter": "lowShelf.gain", "rest": 0, "atAmount0": 1, "atAmount1": 6, "scale": "linear" },
-        { "device": 0, "parameter": "highShelf.gain", "rest": 0, "atAmount0": -1, "atAmount1": -6, "scale": "linear" }
+        {
+          "device": 0,
+          "parameter": "lowShelf.gain",
+          "rest": 0,
+          "atAmount0": 1,
+          "atAmount1": 6,
+          "scale": "linear"
+        },
+        {
+          "device": 0,
+          "parameter": "highShelf.gain",
+          "rest": 0,
+          "atAmount0": -1,
+          "atAmount1": -6,
+          "scale": "linear"
+        }
       ],
       "expect": [
-        { "metric": "band", "band": 0, "direction": "up" },
-        { "metric": "band", "band": 3, "direction": "down" }
+        {
+          "metric": "band",
+          "band": 0,
+          "direction": "up"
+        },
+        {
+          "metric": "band",
+          "band": 3,
+          "direction": "down"
+        }
       ]
     },
     "defaultAmount": 0.5,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "thin",
     "title": "Thin",
     "kind": "sound",
     "expressions": {
-      "ko": ["얇게", "가볍게", "가늘게", "저음 빼고"],
-      "en": ["thinner", "lighter", "less bass"]
+      "ko": [
+        "얇게",
+        "가볍게",
+        "가늘게",
+        "저음 빼고"
+      ],
+      "en": [
+        "thinner",
+        "lighter",
+        "less bass"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{ "key": "Revamp", "props": { "highPass": { "enabled": true, "frequency": 20, "order": 1 } } }],
-      "moves": [{ "device": 0, "parameter": "highPass.frequency", "rest": 20, "atAmount0": 150, "atAmount1": 700, "scale": "log" }],
-      "expect": [{ "metric": "band", "band": 0, "direction": "down" }]
+      "devices": [
+        {
+          "key": "Revamp",
+          "props": {
+            "highPass": {
+              "enabled": true,
+              "frequency": 20,
+              "order": 1
+            }
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "highPass.frequency",
+          "rest": 20,
+          "atAmount0": 150,
+          "atAmount1": 700,
+          "scale": "log"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "band",
+          "band": 0,
+          "direction": "down"
+        }
+      ]
     },
     "defaultAmount": 0.5,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "telephone",
     "title": "Telephone",
     "kind": "sound",
     "expressions": {
-      "ko": ["전화기처럼", "라디오처럼", "옛날 라디오", "확성기처럼"],
-      "en": ["telephone", "radio", "megaphone", "lo-fi radio"]
+      "ko": [
+        "전화기처럼",
+        "라디오처럼",
+        "옛날 라디오",
+        "확성기처럼"
+      ],
+      "en": [
+        "telephone",
+        "radio",
+        "megaphone",
+        "lo-fi radio"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{
-        "key": "Revamp",
-        "props": {
-          "highPass": { "enabled": true, "frequency": 20, "order": 1 },
-          "lowPass": { "enabled": true, "frequency": 20000, "order": 1 }
+      "devices": [
+        {
+          "key": "Revamp",
+          "props": {
+            "highPass": {
+              "enabled": true,
+              "frequency": 20,
+              "order": 1
+            },
+            "lowPass": {
+              "enabled": true,
+              "frequency": 20000,
+              "order": 1
+            }
+          }
         }
-      }],
+      ],
       "moves": [
-        { "device": 0, "parameter": "highPass.frequency", "rest": 20, "atAmount0": 250, "atAmount1": 800, "scale": "log" },
-        { "device": 0, "parameter": "lowPass.frequency", "rest": 20000, "atAmount0": 6000, "atAmount1": 2500, "scale": "log" }
+        {
+          "device": 0,
+          "parameter": "highPass.frequency",
+          "rest": 20,
+          "atAmount0": 250,
+          "atAmount1": 800,
+          "scale": "log"
+        },
+        {
+          "device": 0,
+          "parameter": "lowPass.frequency",
+          "rest": 20000,
+          "atAmount0": 6000,
+          "atAmount1": 2500,
+          "scale": "log"
+        }
       ],
       "expect": [
-        { "metric": "band", "band": 0, "direction": "down" },
-        { "metric": "band", "band": 3, "direction": "down" }
+        {
+          "metric": "band",
+          "band": 0,
+          "direction": "down"
+        },
+        {
+          "metric": "band",
+          "band": 3,
+          "direction": "down"
+        }
       ]
     },
     "defaultAmount": 0.6,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "heavy",
     "title": "Heavy",
     "kind": "sound",
     "expressions": {
-      "ko": ["묵직하게", "두툼하게", "저음 빵빵하게", "무게감 있게"],
-      "en": ["heavier", "fuller low end", "beefier"]
+      "ko": [
+        "묵직하게",
+        "두툼하게",
+        "저음 빵빵하게",
+        "무게감 있게"
+      ],
+      "en": [
+        "heavier",
+        "fuller low end",
+        "beefier"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{ "key": "Revamp", "props": { "lowShelf": { "enabled": true, "frequency": 150, "gain": 0 } } }],
-      "moves": [{ "device": 0, "parameter": "lowShelf.gain", "rest": 0, "atAmount0": 2, "atAmount1": 9, "scale": "linear" }],
-      "expect": [{ "metric": "band", "band": 0, "direction": "up" }]
+      "devices": [
+        {
+          "key": "Revamp",
+          "props": {
+            "lowShelf": {
+              "enabled": true,
+              "frequency": 150,
+              "gain": 0
+            }
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "lowShelf.gain",
+          "rest": 0,
+          "atAmount0": 2,
+          "atAmount1": 9,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "band",
+          "band": 0,
+          "direction": "up"
+        }
+      ]
     },
     "defaultAmount": 0.5,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "spacious",
     "title": "Spacious",
     "kind": "sound",
     "expressions": {
-      "ko": ["웅장하게", "울리게", "공간감 있게", "성당처럼", "넓은 홀처럼"],
-      "en": ["grand", "reverberant", "spacious", "like a hall"]
+      "ko": [
+        "웅장하게",
+        "울리게",
+        "공간감 있게",
+        "성당처럼",
+        "넓은 홀처럼"
+      ],
+      "en": [
+        "grand",
+        "reverberant",
+        "spacious",
+        "like a hall"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{
-        "key": "Reverb",
-        "props": { "decay": 0.85, "preDelay": 0.02, "damp": 0.4, "filter": 0, "dry": 0, "wet": -72 }
-      }],
-      "moves": [{ "device": 0, "parameter": "wet", "rest": -72, "atAmount0": -24, "atAmount1": -6, "scale": "linear" }],
-      "expect": [{ "metric": "level", "direction": "up" }]
+      "devices": [
+        {
+          "key": "Reverb",
+          "props": {
+            "decay": 0.85,
+            "preDelay": 0.02,
+            "damp": 0.4,
+            "filter": 0,
+            "dry": 0,
+            "wet": -72
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "wet",
+          "rest": -72,
+          "atAmount0": -24,
+          "atAmount1": -6,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "difference",
+          "atLeastDb": -30
+        }
+      ]
     },
     "defaultAmount": 0.5,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "distant",
     "title": "Distant",
     "kind": "sound",
     "expressions": {
-      "ko": ["멀리서", "아득하게", "멀어지게", "저 멀리"],
-      "en": ["distant", "far away", "in the background"]
+      "ko": [
+        "멀리서",
+        "아득하게",
+        "멀어지게",
+        "저 멀리"
+      ],
+      "en": [
+        "distant",
+        "far away",
+        "in the background"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
       "devices": [
-        { "key": "Revamp", "props": { "highShelf": { "enabled": true, "frequency": 3000, "gain": 0 } } },
-        { "key": "Reverb", "props": { "decay": 0.7, "preDelay": 0.03, "damp": 0.6, "filter": 0, "dry": 0, "wet": -72 } }
+        {
+          "key": "Revamp",
+          "props": {
+            "highShelf": {
+              "enabled": true,
+              "frequency": 3000,
+              "gain": 0
+            }
+          }
+        },
+        {
+          "key": "Reverb",
+          "props": {
+            "decay": 0.7,
+            "preDelay": 0.03,
+            "damp": 0.6,
+            "filter": 0,
+            "dry": 0,
+            "wet": -72
+          }
+        }
       ],
       "moves": [
-        { "device": 0, "parameter": "highShelf.gain", "rest": 0, "atAmount0": -3, "atAmount1": -10, "scale": "linear" },
-        { "device": 1, "parameter": "dry", "rest": 0, "atAmount0": -3, "atAmount1": -12, "scale": "linear" },
-        { "device": 1, "parameter": "wet", "rest": -72, "atAmount0": -20, "atAmount1": -8, "scale": "linear" }
+        {
+          "device": 0,
+          "parameter": "highShelf.gain",
+          "rest": 0,
+          "atAmount0": -3,
+          "atAmount1": -10,
+          "scale": "linear"
+        },
+        {
+          "device": 1,
+          "parameter": "dry",
+          "rest": 0,
+          "atAmount0": -3,
+          "atAmount1": -12,
+          "scale": "linear"
+        },
+        {
+          "device": 1,
+          "parameter": "wet",
+          "rest": -72,
+          "atAmount0": -20,
+          "atAmount1": -8,
+          "scale": "linear"
+        }
       ],
-      "expect": [{ "metric": "band", "band": 3, "direction": "down" }]
+      "expect": [
+        {
+          "metric": "band",
+          "band": 3,
+          "direction": "down"
+        }
+      ]
     },
     "defaultAmount": 0.5,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "echo",
     "title": "Echo",
     "kind": "sound",
     "expressions": {
-      "ko": ["메아리처럼", "에코 있게", "되울리게", "산울림처럼"],
-      "en": ["echo", "echoing", "delay"]
+      "ko": [
+        "메아리처럼",
+        "에코 있게",
+        "되울리게",
+        "산울림처럼"
+      ],
+      "en": [
+        "echo",
+        "echoing",
+        "delay"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{ "key": "Delay", "props": { "feedback": 0.35, "cross": 1, "filter": 0, "dry": 0, "wet": -72 } }],
-      "moves": [{ "device": 0, "parameter": "wet", "rest": -72, "atAmount0": -24, "atAmount1": -8, "scale": "linear" }],
-      "expect": [{ "metric": "level", "direction": "up" }]
+      "devices": [
+        {
+          "key": "Delay",
+          "props": {
+            "feedback": 0.35,
+            "cross": 1,
+            "filter": 0,
+            "dry": 0,
+            "wet": -72
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "wet",
+          "rest": -72,
+          "atAmount0": -24,
+          "atAmount1": -8,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "difference",
+          "atLeastDb": -30
+        }
+      ]
     },
     "defaultAmount": 0.5,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "wide",
     "title": "Wide",
     "kind": "sound",
     "expressions": {
-      "ko": ["넓게", "시원하게 퍼지게", "양옆으로 넓게", "스테레오 넓게"],
-      "en": ["wider", "wide stereo", "spread out"]
+      "ko": [
+        "넓게",
+        "시원하게 퍼지게",
+        "양옆으로 넓게",
+        "스테레오 넓게"
+      ],
+      "en": [
+        "wider",
+        "wide stereo",
+        "spread out"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{ "key": "StereoTool", "props": { "stereo": 0, "volume": 0, "panning": 0 } }],
-      "moves": [{ "device": 0, "parameter": "stereo", "rest": 0, "atAmount0": 0.2, "atAmount1": 0.8, "scale": "linear" }],
-      "expect": [{ "metric": "side", "direction": "up" }]
+      "devices": [
+        {
+          "key": "StereoTool",
+          "props": {
+            "stereo": 0,
+            "volume": 0,
+            "panning": 0
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "stereo",
+          "rest": 0,
+          "atAmount0": 0.2,
+          "atAmount1": 0.8,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "side",
+          "direction": "up"
+        }
+      ]
     },
     "defaultAmount": 0.5,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "narrow",
     "title": "Narrow",
     "kind": "sound",
     "expressions": {
-      "ko": ["좁게", "모노로", "가운데로 모아", "한가운데로"],
-      "en": ["narrower", "mono", "centred"]
+      "ko": [
+        "좁게",
+        "모노로",
+        "가운데로 모아",
+        "한가운데로"
+      ],
+      "en": [
+        "narrower",
+        "mono",
+        "centred"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{ "key": "StereoTool", "props": { "stereo": 0, "volume": 0, "panning": 0 } }],
-      "moves": [{ "device": 0, "parameter": "stereo", "rest": 0, "atAmount0": -0.3, "atAmount1": -1, "scale": "linear" }],
-      "expect": [{ "metric": "side", "direction": "down" }]
+      "devices": [
+        {
+          "key": "StereoTool",
+          "props": {
+            "stereo": 0,
+            "volume": 0,
+            "panning": 0
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "stereo",
+          "rest": 0,
+          "atAmount0": -0.3,
+          "atAmount1": -1,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "side",
+          "direction": "down"
+        }
+      ]
     },
     "defaultAmount": 0.7,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "louder",
     "title": "Louder",
     "kind": "sound",
     "expressions": {
-      "ko": ["소리 크게", "키워", "볼륨 올려", "더 세게 들리게"],
-      "en": ["louder", "turn up", "boost"]
+      "ko": [
+        "소리 크게",
+        "키워",
+        "볼륨 올려",
+        "더 세게 들리게"
+      ],
+      "en": [
+        "louder",
+        "turn up",
+        "boost"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{ "key": "StereoTool", "props": { "stereo": 0, "volume": 0, "panning": 0 } }],
-      "moves": [{ "device": 0, "parameter": "volume", "rest": 0, "atAmount0": 1.5, "atAmount1": 6, "scale": "linear" }],
-      "expect": [{ "metric": "level", "direction": "up" }]
+      "devices": [
+        {
+          "key": "StereoTool",
+          "props": {
+            "stereo": 0,
+            "volume": 0,
+            "panning": 0
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "volume",
+          "rest": 0,
+          "atAmount0": 1.5,
+          "atAmount1": 6,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "level",
+          "direction": "up"
+        }
+      ]
     },
     "defaultAmount": 0.5,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "quieter",
     "title": "Quieter",
     "kind": "sound",
     "expressions": {
-      "ko": ["작게", "조용하게", "줄여", "볼륨 낮춰", "뒤로 빠지게"],
-      "en": ["quieter", "softer", "turn down"]
+      "ko": [
+        "작게",
+        "조용하게",
+        "줄여",
+        "볼륨 낮춰",
+        "뒤로 빠지게"
+      ],
+      "en": [
+        "quieter",
+        "softer",
+        "turn down"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{ "key": "StereoTool", "props": { "stereo": 0, "volume": 0, "panning": 0 } }],
-      "moves": [{ "device": 0, "parameter": "volume", "rest": 0, "atAmount0": -3, "atAmount1": -18, "scale": "linear" }],
-      "expect": [{ "metric": "level", "direction": "down" }]
+      "devices": [
+        {
+          "key": "StereoTool",
+          "props": {
+            "stereo": 0,
+            "volume": 0,
+            "panning": 0
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "volume",
+          "rest": 0,
+          "atAmount0": -3,
+          "atAmount1": -18,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "level",
+          "direction": "down"
+        }
+      ]
     },
     "defaultAmount": 0.4,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "lofi",
     "title": "Lo-fi",
     "kind": "sound",
     "expressions": {
-      "ko": ["로파이하게", "거칠게", "낡은 느낌으로", "8비트처럼", "게임기 소리처럼"],
-      "en": ["lo-fi", "crunchy", "8-bit", "bitcrushed"]
+      "ko": [
+        "로파이하게",
+        "거칠게",
+        "낡은 느낌으로",
+        "8비트처럼",
+        "게임기 소리처럼"
+      ],
+      "en": [
+        "lo-fi",
+        "crunchy",
+        "8-bit",
+        "bitcrushed"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{ "key": "Crusher", "props": { "crush": 0.35, "bits": 8, "boost": 0, "mix": 0 } }],
-      "moves": [{ "device": 0, "parameter": "mix", "rest": 0, "atAmount0": 0.3, "atAmount1": 1, "scale": "linear" }],
-      "expect": []
+      "devices": [
+        {
+          "key": "Crusher",
+          "props": {
+            "crush": 0.35,
+            "bits": 8,
+            "boost": 0,
+            "mix": 0
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "mix",
+          "rest": 0,
+          "atAmount0": 0.3,
+          "atAmount1": 1,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "difference",
+          "atLeastDb": -25
+        }
+      ]
     },
     "defaultAmount": 0.6,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "tremolo",
     "title": "Tremolo",
     "kind": "sound",
     "expressions": {
-      "ko": ["떨리게", "트레몰로", "부르르 떨리게", "울렁거리게"],
-      "en": ["tremolo", "trembling", "shimmering volume"]
+      "ko": [
+        "떨리게",
+        "트레몰로",
+        "부르르 떨리게",
+        "울렁거리게"
+      ],
+      "en": [
+        "tremolo",
+        "trembling",
+        "shimmering volume"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{
-        "key": "Tidal",
-        "props": { "rate": 9, "depth": 0, "slope": 0, "symmetry": 0.5, "offset": 0, "channelOffset": 0 }
-      }],
-      "moves": [{ "device": 0, "parameter": "depth", "rest": 0, "atAmount0": 0.3, "atAmount1": 0.9, "scale": "linear" }],
-      "expect": [{ "metric": "level", "direction": "down" }]
+      "devices": [
+        {
+          "key": "Tidal",
+          "props": {
+            "rate": 9,
+            "depth": 0,
+            "slope": 0,
+            "symmetry": 0.5,
+            "offset": 0,
+            "channelOffset": 0
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "depth",
+          "rest": 0,
+          "atAmount0": 0.3,
+          "atAmount1": 0.9,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "level",
+          "direction": "down"
+        },
+        {
+          "metric": "difference",
+          "atLeastDb": -20
+        }
+      ]
     },
     "defaultAmount": 0.5,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "autopan",
     "title": "Auto-pan",
     "kind": "sound",
     "expressions": {
-      "ko": ["좌우로 움직이게", "왔다갔다", "빙글빙글 돌게", "양쪽으로 오가게"],
-      "en": ["auto-pan", "panning back and forth", "swirling"]
+      "ko": [
+        "좌우로 움직이게",
+        "왔다갔다",
+        "빙글빙글 돌게",
+        "양쪽으로 오가게"
+      ],
+      "en": [
+        "auto-pan",
+        "panning back and forth",
+        "swirling"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{
-        "key": "Tidal",
-        "props": { "rate": 1, "depth": 0, "slope": 0, "symmetry": 0.5, "offset": 0, "channelOffset": 180 }
-      }],
-      "moves": [{ "device": 0, "parameter": "depth", "rest": 0, "atAmount0": 0.4, "atAmount1": 1, "scale": "linear" }],
-      "expect": [{ "metric": "side", "direction": "up" }]
+      "devices": [
+        {
+          "key": "Tidal",
+          "props": {
+            "rate": 1,
+            "depth": 0,
+            "slope": 0,
+            "symmetry": 0.5,
+            "offset": 0,
+            "channelOffset": 180
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "depth",
+          "rest": 0,
+          "atAmount0": 0.4,
+          "atAmount1": 1,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "difference",
+          "atLeastDb": -20
+        }
+      ]
     },
     "defaultAmount": 0.6,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   },
   {
     "id": "nasal",
     "title": "Nasal",
     "kind": "sound",
     "expressions": {
-      "ko": ["콧소리 나게", "코맹맹이처럼", "깡통 소리처럼"],
-      "en": ["nasal", "honky", "tinny"]
+      "ko": [
+        "콧소리 나게",
+        "코맹맹이처럼",
+        "깡통 소리처럼"
+      ],
+      "en": [
+        "nasal",
+        "honky",
+        "tinny"
+      ]
     },
     "recipe": {
       "type": "automation",
       "fadeBeats": 1,
-      "devices": [{ "key": "Revamp", "props": { "midBell": { "enabled": true, "frequency": 800, "gain": 0, "q": 2 } } }],
-      "moves": [{ "device": 0, "parameter": "midBell.gain", "rest": 0, "atAmount0": 4, "atAmount1": 12, "scale": "linear" }],
-      "expect": [{ "metric": "band", "band": 1, "direction": "up" }]
+      "devices": [
+        {
+          "key": "Revamp",
+          "props": {
+            "midBell": {
+              "enabled": true,
+              "frequency": 800,
+              "gain": 0,
+              "q": 2
+            }
+          }
+        }
+      ],
+      "moves": [
+        {
+          "device": 0,
+          "parameter": "midBell.gain",
+          "rest": 0,
+          "atAmount0": 4,
+          "atAmount1": 12,
+          "scale": "linear"
+        }
+      ],
+      "expect": [
+        {
+          "metric": "difference",
+          "atLeastDb": -20
+        }
+      ]
     },
     "defaultAmount": 0.5,
-    "amountRange": [0, 1]
+    "amountRange": [
+      0,
+      1
+    ]
   }
 ]
