@@ -6,7 +6,11 @@ declare const scriptBrand: unique symbol
 /** A script built by a template in this file. Nothing else can produce one. */
 export type StudioScript = { readonly code: string; readonly [scriptBrand]: true }
 
+/** Scripts built by `script`. Only these may be spliced into another script as code. */
+const built = new WeakSet<object>()
+
 const literal = (value: unknown): string => {
+    if (typeof value === "object" && value !== null && built.has(value)) {return (value as StudioScript).code}
     if (typeof value === "number" && !Number.isFinite(value)) {
         throw new TypeError(`Cannot put ${value} into a script`)
     }
@@ -15,13 +19,18 @@ const literal = (value: unknown): string => {
     return json
 }
 
-/** Tagged template: every interpolated value becomes a JSON literal, never code. */
+/**
+ * Tagged template: every interpolated value becomes a JSON literal, never code. The one exception is another
+ * script built by this tag, which is spliced in as code so templates can share helpers.
+ */
 export const script = (strings: TemplateStringsArray, ...values: readonly unknown[]): StudioScript => {
     let code = strings[0] ?? ""
     values.forEach((value, index) => {
         code += literal(value) + (strings[index + 1] ?? "")
     })
-    return { code } as StudioScript
+    const result = Object.freeze({ code }) as StudioScript
+    built.add(result)
+    return result
 }
 
 export type ProbeUnit = {
@@ -103,6 +112,97 @@ const render = async order => {
 const runs = []
 for (const order of [null, 0, 1, 2, 3]) {runs.push(await render(order))}
 return {cutoff: CUTOFF, probes: PROBES, sampleRate: RATE, runs}`
+
+export type AutomationScenario = {
+    readonly name: string
+    /** Set when the scenario could not be built, e.g. a parameter that cannot be automated */
+    readonly error?: string
+    /** Level (dBFS) of the saw harmonic at each probe, one row per bar */
+    readonly bars: readonly (readonly number[])[]
+}
+
+export type AutomationExperimentResult = {
+    readonly probes: readonly number[]
+    readonly scenarios: readonly AutomationScenario[]
+}
+
+/**
+ * Experiment: how automation behaves outside its region, and what an idle low-pass costs. Four bars of a 55 Hz saw
+ * in a throwaway project; automation regions cover bar 2 only. Never opened in the studio.
+ */
+export const automationExperimentScript = (): StudioScript => script`
+const PROBES = [275, 990, 3960, 7975, 11990]
+const RATE = 48000, BARS = 4
+const norm = hz => Math.log(hz / 20) / Math.log(1000)
+const level = (x, start, n, f) => {
+    const c = 2 * Math.cos(2 * Math.PI * f / RATE)
+    let s1 = 0, s2 = 0
+    for (let i = 0; i < n; i++) {
+        const s0 = x[start + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1))) + c * s1 - s2
+        s2 = s1
+        s1 = s0
+    }
+    const amplitude = 2 * Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - c * s1 * s2)) / (n * 0.5)
+    return Math.round(200 * Math.log10(amplitude + 1e-12)) / 10
+}
+const render = async (name, setup) => {
+    try {
+        return await renderUnsafe(name, setup)
+    } catch (error) {
+        return {name, error: String(error && error.message || error), bars: []}
+    }
+}
+const renderUnsafe = async (name, setup) => {
+    const project = openDAW.newProject("VibeMIDI automation test")
+    project.bpm = 120
+    const synth = project.addInstrumentUnit("Vaporisateur", {label: "Saw"},
+        {cutoff: 20000, filterOrder: 1, attack: 0.001, sustain: 1, release: 0.001})
+    const osc = synth.instrument.oscillators[0]
+    osc.waveform = ClassicWaveform.saw
+    osc.volume = -6
+    synth.noteTracks[0].addRegion({position: 0, duration: PPQN.Bar * BARS})
+        .addEvent({position: 0, duration: PPQN.Bar * BARS, pitch: 33, velocity: 1})
+    setup(synth)
+    project.duration = PPQN.Bar * BARS
+    const audio = await project.mixdown({sampleRate: RATE})
+    const x = audio.frames[0], barSamples = RATE * 2
+    const bars = []
+    for (let b = 0; b < BARS; b++) {
+        bars.push(PROBES.map(f => level(x, b * barSamples + RATE / 2, RATE, f)))
+    }
+    return {name, bars}
+}
+const lane = (synth, eq, path, events) => {
+    const track = synth.addValueTrack(eq, path)
+    track.addRegion({position: PPQN.Bar, duration: PPQN.Bar}).addEvents(events)
+}
+const scenarios = []
+scenarios.push(await render("reference: Revamp, low-pass off", synth => {
+    synth.addAudioEffect("Revamp", {lowPass: {enabled: false, frequency: 20000, order: 1}})
+}))
+scenarios.push(await render("idle: low-pass on at 20 kHz, order 1", synth => {
+    synth.addAudioEffect("Revamp", {lowPass: {enabled: true, frequency: 20000, order: 1}})
+}))
+scenarios.push(await render("idle: low-pass on at 20 kHz, order 0", synth => {
+    synth.addAudioEffect("Revamp", {lowPass: {enabled: true, frequency: 20000, order: 0}})
+}))
+scenarios.push(await render("frequency lane: static 20 kHz, bar 2 at 500 Hz", synth => {
+    const eq = synth.addAudioEffect("Revamp", {lowPass: {enabled: true, frequency: 20000, order: 1}})
+    lane(synth, eq, "lowPass.frequency", [{position: 0, value: norm(500)}, {position: PPQN.Bar, value: norm(500)}])
+}))
+scenarios.push(await render("frequency lane: static 2 kHz, bar 2 at 500 Hz", synth => {
+    const eq = synth.addAudioEffect("Revamp", {lowPass: {enabled: true, frequency: 2000, order: 1}})
+    lane(synth, eq, "lowPass.frequency", [{position: 0, value: norm(500)}, {position: PPQN.Bar, value: norm(500)}])
+}))
+scenarios.push(await render("enabled lane: static off at 500 Hz, bar 2 on", synth => {
+    const eq = synth.addAudioEffect("Revamp", {lowPass: {enabled: false, frequency: 500, order: 1}})
+    lane(synth, eq, "lowPass.enabled", [{position: 0, value: 1}, {position: PPQN.Bar, value: 1}])
+}))
+scenarios.push(await render("device lane: Revamp bypassed, bar 2 enabled, low-pass 500 Hz", synth => {
+    const eq = synth.addAudioEffect("Revamp", {enabled: false, lowPass: {enabled: true, frequency: 500, order: 1}})
+    lane(synth, eq, "enabled", [{position: 0, value: 1}, {position: PPQN.Bar, value: 1}])
+}))
+return {probes: PROBES, scenarios}`
 
 /** Read-only: project summary. Does not call openInStudio, so it changes nothing. */
 export const probeScript = (): StudioScript => script`

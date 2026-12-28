@@ -1,0 +1,239 @@
+// A small model of the openDAW scripting API, enough to run studio-link's templates in tests.
+// It mirrors behaviour observed live (docs/findings.md): getProject hands out a copy, openInStudio applies it,
+// and an edit made in the studio while a script runs makes openInStudio do nothing without an error.
+
+let counter = 0
+const uuid = (): string => `fake-${(++counter).toString(16).padStart(8, "0")}`
+
+export type FakeEventData = { position: number; value: number }
+export type FakeRegionData = {
+    uuid: string
+    position: number
+    duration: number
+    loopDuration: number
+    loopOffset: number
+    mute: boolean
+    label: string
+    hue: number
+    events: FakeEventData[]
+}
+export type FakeTrackData = { uuid: string; targetUuid: string; parameter: string; regions: FakeRegionData[] }
+export type FakeEffectData = { uuid: string; key: string; label: string; enabled: boolean; props: Record<string, unknown> }
+export type FakeUnitData = {
+    uuid: string
+    kind: string
+    label: string
+    effects: FakeEffectData[]
+    valueTracks: FakeTrackData[]
+}
+export type FakeProjectData = {
+    name: string
+    bpm: number
+    timeSignature: { numerator: number; denominator: number }
+    duration: number
+    tempoEvents: number
+    units: FakeUnitData[]
+}
+
+/** Renders a project copy to audio. Gets the data so a test can make the sound depend on automation. */
+export type Renderer = (data: FakeProjectData, sampleRate: number) => Float32Array[]
+
+const silence: Renderer = (data, sampleRate) => {
+    const seconds = (data.duration / 960) * (60 / data.bpm)
+    return [new Float32Array(Math.ceil(seconds * sampleRate))]
+}
+
+const clone = <T>(value: T): T => structuredClone(value)
+
+const PARAMETERS = new Set(["lowPass.frequency", "lowPass.enabled", "lowPass.order", "highPass.frequency"])
+
+export class FakeProject {
+    data: FakeProjectData
+    renderer: Renderer
+    /** Bumped by every applied change and by userEdit */
+    revision = 0
+    /** How many times openInStudio applied a copy */
+    applied = 0
+    /** Called inside mixdown, to simulate the user editing while a script runs */
+    duringMixdown: (() => void) | null = null
+
+    constructor(data?: Partial<FakeProjectData>, renderer: Renderer = silence) {
+        this.data = {
+            name: "Fake",
+            bpm: 120,
+            timeSignature: { numerator: 4, denominator: 4 },
+            duration: 3840 * 32,
+            tempoEvents: 0,
+            units: [],
+            ...data,
+        }
+        this.renderer = renderer
+    }
+
+    addUnit(label: string, kind = "instrument"): FakeUnitData {
+        const unit: FakeUnitData = { uuid: uuid(), kind, label, effects: [], valueTracks: [] }
+        this.data.units.push(unit)
+        return unit
+    }
+
+    /** The user changes something in the studio. */
+    userEdit(change: (data: FakeProjectData) => void): void {
+        change(this.data)
+        this.revision++
+    }
+
+    /** The scripting API object a template sees as `openDAW`. */
+    api(): { getProject: () => Promise<unknown> } {
+        return { getProject: async () => workingCopy(this) }
+    }
+}
+
+/** What openDAW.getProject() returns: a copy of the studio's project, applied only by openInStudio. */
+const workingCopy = (studio: FakeProject): unknown => {
+    const data = clone(studio.data)
+    const revision = studio.revision
+    const byUuid = (id: string): unknown => {
+        for (const unit of data.units) {
+            if (unit.uuid === id) {return unitApi(unit)}
+            for (const effect of unit.effects) {if (effect.uuid === id) {return effectApi(unit, effect)}}
+            for (const track of unit.valueTracks) {
+                if (track.uuid === id) {return trackApi(unit, track)}
+                for (const region of track.regions) {if (region.uuid === id) {return regionApi(unit, track, region)}}
+            }
+        }
+        return null
+    }
+    const regionApi = (unit: FakeUnitData, track: FakeTrackData, region: FakeRegionData) => ({
+        get uuid() {return region.uuid},
+        get position() {return region.position},
+        get duration() {return region.duration},
+        get complete() {return region.position + region.duration},
+        get loopDuration() {return region.loopDuration},
+        get loopOffset() {return region.loopOffset},
+        get mute() {return region.mute},
+        get label() {return region.label},
+        get track() {return trackApi(unit, track)},
+        get events() {
+            return [...region.events].sort((a, b) => a.position - b.position)
+                .map(event => ({ position: event.position, value: event.value }))
+        },
+        addEvents(events: { position?: number; value?: number }[]) {
+            for (const event of events) {
+                const position = event.position ?? 0
+                if (region.events.filter(e => e.position === position).length >= 2) {
+                    throw new Error("At most two events share a position")
+                }
+                region.events.push({ position, value: Math.fround(event.value ?? 0) })
+            }
+            return events
+        },
+        remove() {track.regions = track.regions.filter(r => r !== region)},
+    })
+    const trackApi = (unit: FakeUnitData, track: FakeTrackData) => ({
+        get uuid() {return track.uuid},
+        get parameter() {return track.parameter},
+        get target() {
+            const effect = unit.effects.find(e => e.uuid === track.targetUuid)
+            return effect ? effectApi(unit, effect) : null
+        },
+        get regions() {
+            return [...track.regions].sort((a, b) => a.position - b.position).map(r => regionApi(unit, track, r))
+        },
+        addRegion(props: { position?: number; duration?: number; loopDuration?: number; label?: string }) {
+            const position = props.position ?? 0
+            const duration = props.duration ?? 3840
+            if (position < 0) {throw new RangeError("position must not be negative")}
+            if (track.regions.some(r => position < r.position + r.duration && r.position < position + duration)) {
+                throw new Error("Region overlaps an existing region")
+            }
+            const region: FakeRegionData = {
+                uuid: uuid(), position, duration, loopDuration: props.loopDuration ?? duration, loopOffset: 0,
+                mute: false, label: props.label ?? "", hue: 0, events: [],
+            }
+            track.regions.push(region)
+            return regionApi(unit, track, region)
+        },
+        remove() {unit.valueTracks = unit.valueTracks.filter(t => t !== track)},
+    })
+    const effectApi = (unit: FakeUnitData, effect: FakeEffectData) => ({
+        get uuid() {return effect.uuid},
+        get key() {return effect.key},
+        get label() {return effect.label},
+        get enabled() {return effect.enabled},
+        get props() {return effect.props},
+        get audioUnit() {return unitApi(unit)},
+        remove() {
+            unit.effects = unit.effects.filter(e => e !== effect)
+            unit.valueTracks = unit.valueTracks.filter(t => t.targetUuid !== effect.uuid)
+        },
+    })
+    const unitApi = (unit: FakeUnitData) => ({
+        get uuid() {return unit.uuid},
+        get kind() {return unit.kind},
+        get label() {return unit.label},
+        get audioEffects() {return unit.effects.map(e => effectApi(unit, e))},
+        get valueTracks() {return unit.valueTracks.map(t => trackApi(unit, t))},
+        noteTracks: [],
+        audioTracks: [],
+        addAudioEffect(key: string, props: Record<string, unknown> = {}) {
+            const { label, enabled, ...rest } = props
+            const effect: FakeEffectData = {
+                uuid: uuid(), key, label: typeof label === "string" ? label : key,
+                enabled: enabled !== false, props: rest,
+            }
+            unit.effects.push(effect)
+            return effectApi(unit, effect)
+        },
+        valueTrack(target: { uuid: string }, parameter: string) {
+            const track = unit.valueTracks.find(t => t.targetUuid === target.uuid && t.parameter === parameter)
+            return track ? trackApi(unit, track) : null
+        },
+        addValueTrack(target: { uuid: string }, parameter: string) {
+            if (!PARAMETERS.has(parameter)) {throw new RangeError(`'${parameter}' cannot be automated`)}
+            if (unit.valueTracks.some(t => t.targetUuid === target.uuid && t.parameter === parameter)) {
+                throw new Error("The parameter is already automated")
+            }
+            const track: FakeTrackData = { uuid: uuid(), targetUuid: target.uuid, parameter, regions: [] }
+            unit.valueTracks.push(track)
+            return trackApi(unit, track)
+        },
+    })
+    return {
+        get name() {return data.name},
+        get bpm() {return data.bpm},
+        get timeSignature() {return data.timeSignature},
+        get duration() {return data.duration},
+        set duration(value: number) {data.duration = value},
+        get tempoTrack() {return { enabled: data.tempoEvents > 0, events: new Array(data.tempoEvents).fill({}) }},
+        get audioUnits() {return data.units.map(unitApi)},
+        findAudioUnit(label: string) {
+            const unit = data.units.find(u => u.label === label)
+            return unit ? unitApi(unit) : null
+        },
+        findByUuid: byUuid,
+        async mixdown(options: { sampleRate?: number } = {}) {
+            const sampleRate = options.sampleRate ?? 48000
+            studio.duringMixdown?.()
+            const frames = studio.renderer(clone(data), sampleRate)
+            return { sampleRate, numberOfFrames: frames[0]?.length ?? 0, numberOfChannels: frames.length, frames }
+        },
+        openInStudio() {
+            if (studio.revision !== revision) {return} // the studio changed meanwhile: silently not applied
+            studio.data = clone(data)
+            studio.revision++
+            studio.applied++
+        },
+    }
+}
+
+/** Runs a template against a fake project the way openDAW's run_script would. */
+export const runFakeScript = async (project: FakeProject, code: string): Promise<{ text: string; isError: boolean }> => {
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
+    try {
+        const run = new AsyncFunction("openDAW", "PPQN", "ClassicWaveform", code)
+        const value = await run(project.api(), { Quarter: 960, Bar: 3840 }, { sine: 0, triangle: 1, saw: 2, square: 3 })
+        return { text: value === undefined ? "ok" : JSON.stringify(value), isError: false }
+    } catch (error) {
+        return { text: error instanceof Error ? `${error.name}: ${error.message}` : String(error), isError: true }
+    }
+}

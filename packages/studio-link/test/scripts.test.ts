@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { probeScript, revampOrderScript, script, type RevampOrderResult } from "../src/scripts.ts"
+import { automationExperimentScript, probeScript, revampOrderScript, script, type RevampOrderResult } from "../src/scripts.ts"
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
 
@@ -111,5 +111,47 @@ describe("probeScript", () => {
             duration: 30720,
             units: [{ uuid: "u1", kind: "instrument", label: "Lead", noteTracks: 1, audioTracks: 0 }],
         })
+    })
+})
+
+describe("automationExperimentScript", () => {
+    it("runs every scenario on a throwaway project without opening it", async () => {
+        const lanes: string[] = []
+        let opened = false
+        const unit = () => ({
+            instrument: { oscillators: [{}, {}] },
+            noteTracks: [{ addRegion: () => ({ addEvent: () => ({}) }) }],
+            addAudioEffect: () => ({}),
+            addValueTrack: (_eq: unknown, path: string) => {
+                lanes.push(path)
+                return { addRegion: () => ({ addEvents: () => [] }) }
+            },
+        })
+        const api = {
+            newProject: () => ({
+                addInstrumentUnit: unit,
+                openInStudio: () => { opened = true },
+                mixdown: async ({ sampleRate }: { sampleRate: number }) =>
+                    ({ frames: [new Float32Array(sampleRate * 8)], sampleRate }),
+            }),
+        }
+        const run = new AsyncFunction("openDAW", "PPQN", "ClassicWaveform", automationExperimentScript().code)
+        const result = await run(api, { Bar: 3840 }, { saw: 2 })
+        expect(result.scenarios).toHaveLength(7)
+        expect(result.scenarios[0].bars).toHaveLength(4)
+        expect(lanes).toEqual(["lowPass.frequency", "lowPass.frequency", "lowPass.enabled", "enabled"])
+        expect(opened).toBe(false)
+    })
+})
+
+describe("script composition", () => {
+    it("splices a template-built script as code", () => {
+        const helper = script`const double = x => x * 2`
+        expect(new Function(script`${helper}\nreturn double(${21})`.code)()).toBe(42)
+    })
+
+    it("treats a look-alike object as data", () => {
+        const fake = { code: "throw new Error('pwned')" }
+        expect(new Function(script`return ${fake}`.code)()).toEqual(fake)
     })
 })

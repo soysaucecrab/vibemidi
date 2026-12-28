@@ -5,6 +5,7 @@
 import { WebSocket } from "ws"
 import { CANCELLED_MESSAGE, type StudioTool, type ToolResult } from "../protocol.ts"
 import type { StudioContext } from "../studio.ts"
+import { runFakeScript, type FakeProject } from "./fake-project.ts"
 
 export const FAKE_TOOLS: readonly StudioTool[] = [
     { name: "get_api", description: "Returns one part of the openDAW scripting API.", inputSchema: { type: "object", properties: { part: { type: "integer", minimum: 1 } }, required: ["part"] } },
@@ -35,6 +36,8 @@ export type FakeStudioOptions = {
     readonly context?: StudioContext
     readonly apiParts?: readonly string[]
     readonly runScript?: ScriptHandler
+    /** Run scripts against this fake project model when no runScript handler is given */
+    readonly project?: FakeProject
     /** Send the {type:"agent"} message on open, as openDAW does. Default true. */
     readonly announce?: boolean
 }
@@ -140,7 +143,9 @@ export class FakeStudio {
                 if (typeof code !== "string") {return { text: "run_script needs code", isError: true }}
                 if (this.cancelled) {return { text: CANCELLED_MESSAGE, isError: true }}
                 if (this.task === null) {this.task = { title: "The agent is changing the project." }}
-                return this.#options.runScript ? this.#options.runScript(code) : { text: "ok", isError: false }
+                if (this.#options.runScript) {return this.#options.runScript(code)}
+                if (this.#options.project) {return runFakeScript(this.#options.project, code)}
+                return { text: "ok", isError: false }
             }
             case "get_context":
                 return { text: JSON.stringify(this.context, null, 2), isError: false }
