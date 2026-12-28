@@ -380,6 +380,24 @@
       "switch": true,
       "devices": [
         {
+          "key": "Waveshaper",
+          "props": {
+            "equation": "tanh",
+            "inputGain": 8,
+            "outputGain": -6,
+            "mix": 0.6
+          }
+        },
+        {
+          "key": "Crusher",
+          "props": {
+            "bits": 10,
+            "crush": 0.08,
+            "boost": 0,
+            "mix": 0.3
+          }
+        },
+        {
           "key": "Revamp",
           "props": {
             "highPass": {
@@ -400,24 +418,6 @@
           }
         },
         {
-          "key": "Waveshaper",
-          "props": {
-            "equation": "tanh",
-            "inputGain": 8,
-            "outputGain": -6,
-            "mix": 0.6
-          }
-        },
-        {
-          "key": "Crusher",
-          "props": {
-            "bits": 10,
-            "crush": 0.08,
-            "boost": 0,
-            "mix": 0.3
-          }
-        },
-        {
           "key": "StereoTool",
           "props": {
             "stereo": -1,
@@ -427,7 +427,7 @@
       ],
       "moves": [
         {
-          "device": 0,
+          "device": 2,
           "parameter": "highPass.frequency",
           "rest": 450,
           "atAmount0": 300,
@@ -435,7 +435,7 @@
           "scale": "log"
         },
         {
-          "device": 0,
+          "device": 2,
           "parameter": "lowPass.frequency",
           "rest": 3200,
           "atAmount0": 4500,
@@ -443,7 +443,7 @@
           "scale": "log"
         },
         {
-          "device": 2,
+          "device": 1,
           "parameter": "mix",
           "rest": 0.3,
           "atAmount0": 0.15,
