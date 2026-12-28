@@ -63,6 +63,8 @@ describe("parseBlueprint", () => {
             expect(problems.join("\n")).toContain("the theme lasts 3 quarter notes but 2 bars need 8")
             expect(problems.join("\n")).toContain('"Cmaj7" puts a major seventh against its root')
         }
+        // composing the first section only reads the first section
+        expect(() => parseBlueprint({ ...bad, key: "C", bpm: 80, sections: [piece([]).sections[0] ?? { name: "A", bars: 1, texture: "chorale", dynamic: 0.5, chords: ["C"] }, bad.sections[1]!] }, 0)).not.toThrow()
     })
 })
 

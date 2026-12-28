@@ -196,7 +196,7 @@ const themeAround = (section: ParsedSection, from: number, to: number) => {
  * BlueprintError for a bad plan and VoicingError when chords cannot be voiced; check failures are reported per section.
  */
 export const composePiece = (blueprint: Blueprint, through?: number): ComposedPiece => {
-    const parsed = parseBlueprint(blueprint)
+    const parsed = parseBlueprint(blueprint, through)
     const { ensemble, meter } = blueprint
     const tracks = ENSEMBLE_TRACKS[ensemble]
     const ranges = ensemble === "organ" ? ORGAN_CHORALE : PIANO_CHORALE

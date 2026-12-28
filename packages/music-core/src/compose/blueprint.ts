@@ -69,8 +69,11 @@ export class BlueprintError extends Error {
 /** Textures whose voices are checked as counterpoint, where a major seventh struck together counts as a clash */
 const STRICT: readonly Texture[] = ["chorale", "melody", "toccata"]
 
-/** Checks everything and lists every problem at once, so one fix round is enough. */
-export const parseBlueprint = (blueprint: Blueprint): ParsedBlueprint => {
+/**
+ * Checks everything and lists every problem at once, so one fix round is enough. With `through`, only the sections up
+ * to that index are read: composing section 2 should not wait for a problem in section 5.
+ */
+export const parseBlueprint = (blueprint: Blueprint, through?: number): ParsedBlueprint => {
     const problems: string[] = []
     let key: ParsedKey | null = null
     try {key = parseKey(blueprint.key)} catch (error) {problems.push((error as Error).message)}
@@ -81,7 +84,7 @@ export const parseBlueprint = (blueprint: Blueprint): ParsedBlueprint => {
     if (blueprint.sections.length === 0) {problems.push("There are no sections")}
     const barTicks = barLength(blueprint.meter)
     const sections: ParsedSection[] = []
-    blueprint.sections.forEach((plan, index) => {
+    blueprint.sections.slice(0, through === undefined ? undefined : through + 1).forEach((plan, index) => {
         const label = `Section ${index + 1} "${plan.name}"`
         if (!(Number.isInteger(plan.bars) && plan.bars >= 1 && plan.bars <= 64)) {problems.push(`${label}: bars must be a whole number from 1 to 64`)}
         if (!(plan.texture in TEXTURES)) {problems.push(`${label}: unknown texture "${plan.texture}". Known: ${Object.keys(TEXTURES).join(", ")}`)}

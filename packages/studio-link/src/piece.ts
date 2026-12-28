@@ -16,25 +16,28 @@ export type InstrumentPatch = {
 
 const HALL = { key: "Reverb", props: { label: "VibeMIDI Hall", decay: 0.82, preDelay: 0.04, damp: 0.45, filter: 0, dry: 0, wet: -9 } }
 
-/** Simple instruments built from openDAW's own synth, so no sample or soundfont file is needed. */
+/**
+ * Simple instruments built from openDAW's own synth, so no sample or soundfont file is needed. Levels leave headroom:
+ * a full toccata on all three organ tracks peaked at -1 dBFS before they were lowered by 3 dB (2026-12-29).
+ */
 export const INSTRUMENT_PATCHES = {
     // principal chorus: 8' and 4'
     "organ-principal": {
-        instrument: "Vaporisateur", volume: -10,
+        instrument: "Vaporisateur", volume: -13,
         props: { cutoff: 5200, resonance: 0.1, attack: 0.03, decay: 0.2, sustain: 1, release: 0.25 },
         oscillators: [{ waveform: 1, volume: -6, octave: 0 }, { waveform: 3, volume: -20, octave: 1 }],
         effects: [HALL],
     },
     // softer flute stop: 8' and 4'
     "organ-flute": {
-        instrument: "Vaporisateur", volume: -12,
+        instrument: "Vaporisateur", volume: -15,
         props: { cutoff: 3600, resonance: 0.1, attack: 0.04, decay: 0.2, sustain: 1, release: 0.25 },
         oscillators: [{ waveform: 0, volume: -6, octave: 0 }, { waveform: 1, volume: -16, octave: 1 }],
         effects: [HALL],
     },
     // pedal: 16' and 8'
     "organ-pedal": {
-        instrument: "Vaporisateur", volume: -9,
+        instrument: "Vaporisateur", volume: -12,
         props: { cutoff: 1800, resonance: 0.1, attack: 0.05, decay: 0.2, sustain: 1, release: 0.3 },
         oscillators: [{ waveform: 1, volume: -6, octave: -1 }, { waveform: 0, volume: -10, octave: 0 }],
         effects: [HALL],
