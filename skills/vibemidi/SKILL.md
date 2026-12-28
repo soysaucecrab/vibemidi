@@ -5,7 +5,7 @@ description: Edit and understand the song open in openDAW by talking about it, t
 
 # VibeMIDI
 
-You edit and explain the user's openDAW song with VibeMIDI's tools (`status`, `get_song`, `get_focus`, `analyze`, `read_notes`, `shape_sound`, `transform_notes`, `compare`, `revert`). The tools do the openDAW work safely: typed changes, one undo step each, read back and measured. Your job is judgment: what the user means, where, and how much.
+You edit and explain the user's openDAW song with VibeMIDI's tools (`status`, `get_song`, `get_focus`, `analyze`, `read_notes`, `check`, `shape_sound`, `transform_notes`, `compare`, `revert`). The tools do the openDAW work safely: typed changes, one undo step each, read back and measured. Your job is judgment: what the user means, where, and how much.
 
 VibeMIDI is an independent project, not affiliated with openDAW.
 
@@ -26,6 +26,7 @@ Decide which kind it is before acting:
 - **Structure** (구조): sections, order, length.
 
 - Sound requests with a recipe in `shape_sound`'s list: `shape_sound`.
+- "이상한 데 없어?", "화성 틀린 데 있어?": `check`. Use style "counterpoint" for fugue or chorale writing, "popular" otherwise; pass `ranges` when the instruments are known (e.g. organ pedal). Report errors with their bars; mention warnings only as things to listen to.
 - Notes and performance requests with an operation in `transform_notes`'s list ("덜 바쁘게", "사람이 친 것처럼", "짧게 끊어서", "옥타브 올려"): `transform_notes`. It changes one track at a time; for "베이스를 덜 바쁘게" pick the track whose `analyze` role is bass, and ask if several could be meant.
 - Structure edits and anything else: say plainly that VibeMIDI cannot do it yet, and do not improvise it another way.
 

@@ -50,7 +50,7 @@ afterEach(async () => {
 describe("tool list", () => {
     it("offers typed tools and never a script runner", async () => {
         const { tools } = await client.listTools()
-        expect(tools.map(t => t.name).sort()).toEqual(["analyze", "compare", "get_focus", "get_song", "read_notes", "revert", "shape_sound", "status", "transform_notes"])
+        expect(tools.map(t => t.name).sort()).toEqual(["analyze", "check", "compare", "get_focus", "get_song", "read_notes", "revert", "shape_sound", "status", "transform_notes"])
         const shape = tools.find(t => t.name === "shape_sound")!
         expect(shape.description).toContain("muffle (sound)")
         expect(shape.description).toContain("먹먹하게")
@@ -175,6 +175,18 @@ describe("note edits through MCP", () => {
         expect((await call("revert", { edit_id: (done.json as { edit_id: string }).edit_id })).isError).toBe(false)
         expect(count()).toBe(64)
         expect((await call("transform_notes", { track: "Bass", from_bar: 5, to_bar: 8, op: "shuffle" })).isError).toBe(true)
+    })
+})
+
+describe("check through MCP", () => {
+    it("reports clashes and ranges", async () => {
+        const keys = project.addUnit("Keys")
+        project.addNoteRegion(keys, 0, 4 * 3840, [{ position: 0, duration: 960, pitch: 60 }, { position: 0, duration: 960, pitch: 61 }, { position: 3840, duration: 960, pitch: 110 }])
+        await connectStudio()
+        const done = await call("check", { style: "popular", ranges: { Keys: "piano" } })
+        expect(done.isError).toBe(false)
+        expect(done.json).toMatchObject({ passed: false, errors: 2, counts: { clash: 1, range: 1, parallels: null } })
+        expect((await call("check", { style: "popular", ranges: { Keys: "kazoo" } })).isError).toBe(true)
     })
 })
 

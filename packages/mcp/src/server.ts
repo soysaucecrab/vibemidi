@@ -3,7 +3,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
-import { NOTE_OPS, VOCAB, type NoteOp } from "@vibemidi/music-core"
+import { INSTRUMENT_RANGES, NOTE_OPS, VOCAB, type Instrument, type NoteOp } from "@vibemidi/music-core"
 import { NotConnectedError, StudioError, UserCancelledError } from "@vibemidi/studio-link"
 import {
     analyze,
@@ -13,6 +13,7 @@ import {
     getFocus,
     getSong,
     readNotes,
+    checkSong,
     revertEdit,
     shapeSound,
     transformNotes,
@@ -205,6 +206,35 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
             limit: args.limit ?? 200,
             ...(args.from_bar === undefined ? {} : { fromBar: args.from_bar }),
             ...(args.to_bar === undefined ? {} : { toBar: args.to_bar }),
+        })
+        return text({ ...result, note: DATA_NOTE })
+    }))
+
+    const instruments = Object.keys(INSTRUMENT_RANGES) as [Instrument, ...Instrument[]]
+    server.registerTool("check", {
+        title: "Check notes",
+        description: "Checks the notes of the open song for problems: notes outside an instrument's range, parallel fifths and "
+            + "octaves (counterpoint only), semitone clashes on the beat (struck together = error, against a held note = warning), "
+            + "the same pitch overlapping, a line stuck between two notes (warning), and hand span (only with playability). "
+            + "Use style \"counterpoint\" for fugues and chorales, \"popular\" otherwise. `passed` means no errors.",
+        inputSchema: {
+            tracks: z.array(z.string().min(1)).optional().describe("Track labels; all tracks when omitted"),
+            from_bar: z.number().int().min(1).optional(),
+            to_bar: z.number().int().min(1).optional(),
+            style: z.enum(["counterpoint", "popular"]),
+            ranges: z.record(z.string(), z.union([z.enum(instruments), z.tuple([z.number().int().min(0).max(127), z.number().int().min(0).max(127)])]))
+                .optional().describe("Per track label: an instrument name or [low, high] MIDI numbers, to check ranges"),
+            playability: z.boolean().optional().describe("Also check what one hand can play (each track is one hand)"),
+        },
+        annotations: { readOnlyHint: true },
+    }, async args => guarded(async () => {
+        const result = await checkSong(host.studio, {
+            style: args.style,
+            ...(args.tracks === undefined ? {} : { tracks: args.tracks }),
+            ...(args.from_bar === undefined ? {} : { fromBar: args.from_bar }),
+            ...(args.to_bar === undefined ? {} : { toBar: args.to_bar }),
+            ...(args.ranges === undefined ? {} : { ranges: args.ranges }),
+            ...(args.playability === undefined ? {} : { playability: args.playability }),
         })
         return text({ ...result, note: DATA_NOTE })
     }))

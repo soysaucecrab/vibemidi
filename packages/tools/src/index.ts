@@ -1,3 +1,4 @@
+export * from "./check.ts"
 export * from "./focus.ts"
 export * from "./notes.ts"
 export * from "./shape-sound.ts"
