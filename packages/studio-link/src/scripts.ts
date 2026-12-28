@@ -204,6 +204,103 @@ scenarios.push(await render("device lane: Revamp bypassed, bar 2 enabled, low-pa
 }))
 return {probes: PROBES, scenarios}`
 
+/**
+ * Experiment: can a Composite switch between a clean entry and an effect entry with mute automation, and is the
+ * clean path transparent? Four bars of a 55 Hz saw in a throwaway project, never opened in the studio. Returns probe
+ * levels per bar and the per-bar energy of (scenario - reference) in dB.
+ */
+export const compositeSwitchExperimentScript = (): StudioScript => script`
+const PROBES = [275, 990, 3960, 7975]
+const RATE = 48000, BARS = 4
+const norm = hz => Math.log(hz / 20) / Math.log(1000)
+const level = (x, start, n, f) => {
+    const c = 2 * Math.cos(2 * Math.PI * f / RATE)
+    let s1 = 0, s2 = 0
+    for (let i = 0; i < n; i++) {
+        const s0 = x[start + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1))) + c * s1 - s2
+        s2 = s1
+        s1 = s0
+    }
+    const amplitude = 2 * Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - c * s1 * s2)) / (n * 0.5)
+    return Math.round(200 * Math.log10(amplitude + 1e-12)) / 10
+}
+const build = setup => {
+    const project = openDAW.newProject("VibeMIDI composite test")
+    project.bpm = 120
+    const synth = project.addInstrumentUnit("Vaporisateur", {label: "Saw"}, {cutoff: 20000, filterOrder: 1, attack: 0.001, sustain: 1, release: 0.001})
+    const osc = synth.instrument.oscillators[0]
+    osc.waveform = ClassicWaveform.saw
+    osc.volume = -6
+    synth.noteTracks[0].addRegion({position: 0, duration: PPQN.Bar * BARS}).addEvent({position: 0, duration: PPQN.Bar * BARS, pitch: 33, velocity: 1})
+    const note = setup(synth)
+    project.duration = PPQN.Bar * BARS
+    return {project, note}
+}
+const run = async (name, setup) => {
+    try {
+        const {project, note} = build(setup)
+        const audio = await project.mixdown({sampleRate: RATE})
+        return {name, note: note ?? null, x: audio.frames[0]}
+    } catch (error) {
+        return {name, error: String(error && error.message || error)}
+    }
+}
+// a switch lane: rest outside, the other value from bar 2 to bar 3, region edges at rest (automation holds edge values)
+const switchLane = (synth, target, path, rest, on) => {
+    const lane = synth.addValueTrack(target, path)
+    const q = PPQN.Bar / 4
+    lane.addRegion({position: PPQN.Bar - q, duration: PPQN.Bar + 2 * q}).addEvents([
+        {position: 0, value: rest}, {position: q, value: rest}, {position: q, value: on},
+        {position: q + PPQN.Bar, value: on}, {position: q + PPQN.Bar, value: rest}, {position: PPQN.Bar + 2 * q, value: rest},
+    ])
+}
+const NEUTRAL = {highPass: {enabled: false}, lowShelf: {enabled: false, gain: 0}, lowBell: {enabled: false, gain: 0}, midBell: {enabled: false, gain: 0}, highBell: {enabled: false, gain: 0}, highShelf: {enabled: false, gain: 0}}
+const lp = entry => entry.addAudioEffect("Revamp", {...NEUTRAL, lowPass: {enabled: true, frequency: 500, order: 1}})
+const results = []
+results.push(await run("reference", () => null))
+results.push(await run("A: clean muted, fx (LP) unmuted, static", synth => {
+    const comp = synth.addAudioEffect("Composite", {dry: -Infinity, wet: 0})
+    comp.addEntry({mute: true})
+    lp(comp.addEntry({mute: false}))
+}))
+results.push(await run("B: fx only, static unmuted, lane mute outside / unmute bar 2", synth => {
+    const comp = synth.addAudioEffect("Composite", {dry: -Infinity, wet: 0})
+    const fx = comp.addEntry({mute: false})
+    lp(fx)
+    switchLane(synth, fx, "mute", 1, 0)
+}))
+results.push(await run("C: fx only, static muted, lane mute outside / unmute bar 2", synth => {
+    const comp = synth.addAudioEffect("Composite", {dry: -Infinity, wet: 0})
+    const fx = comp.addEntry({mute: true})
+    lp(fx)
+    switchLane(synth, fx, "mute", 1, 0)
+}))
+results.push(await run("D: clean only, lane unmuted outside / mute bar 2", synth => {
+    const comp = synth.addAudioEffect("Composite", {dry: -Infinity, wet: 0})
+    const clean = comp.addEntry({mute: false})
+    switchLane(synth, clean, "mute", 0, 1)
+}))
+results.push(await run("E: fx entry with neutral Revamp at 20 kHz only (static)", synth => {
+    const comp = synth.addAudioEffect("Composite", {dry: -Infinity, wet: 0})
+    comp.addEntry({}).addAudioEffect("Revamp", {...NEUTRAL, lowPass: {enabled: false}})
+}))
+results.push(await run("F: entry lists after adding two", synth => {
+    const comp = synth.addAudioEffect("Composite", {dry: -Infinity, wet: 0})
+    const a = comp.addEntry({mute: false}); const b = comp.addEntry({mute: true})
+    return {count: comp.entries.length, mutes: comp.entries.map(e => e.mute), same: a.uuid !== b.uuid}
+}))
+const reference = results[0].x
+const barSamples = RATE * 2
+return {probes: PROBES, scenarios: results.map(r => r.error ? r : {
+    name: r.name, note: r.note,
+    bars: Array.from({length: BARS}, (_, b) => PROBES.map(f => level(r.x, b * barSamples + RATE / 2, RATE, f))),
+    differenceDb: Array.from({length: BARS}, (_, b) => {
+        let diff = 0, ref = 0
+        for (let i = b * barSamples; i < (b + 1) * barSamples; i++) {diff += (r.x[i] - reference[i]) ** 2; ref += reference[i] ** 2}
+        return Math.round(100 * Math.log10(Math.max(diff, 1e-20) / Math.max(ref, 1e-20))) / 10
+    }),
+})}`
+
 export type DemoSongResult =
     | { readonly created: readonly string[]; readonly units: readonly string[] }
     | { readonly created: false; readonly reason: "not-a-fixture"; readonly units: readonly string[] }

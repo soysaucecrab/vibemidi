@@ -206,3 +206,13 @@ Organ Manual I 13~16마디(코랄, 지속음)에 처방 19개를 차례로 적�
 - 저음 처방(warm, thin, heavy, telephone)은 "20~250Hz가 기대대로 바뀌지 않음(0.0dB)"이라고 알렸고, tremolo는 "전체 음량 −0.4dB"라고 알렸다. 전체 믹스로 재기 때문에, 처리하지 않은 페달이 저역을 채운다.
 - 브랜치 `improve/sound-recipes`의 솔로 측정이 이 문제를 고친다. 같은 조건에서 라디오의 저역은 −37dB로 측정됐다.
 - `npm run cli -- recipe-check`는 포트를 직접 열기 때문에, Claude Desktop의 바이브미디가 떠 있으면 쓸 수 없었다. 공유 통로를 쓰는 MCP 클라이언트로 같은 검사를 했다. 이후 CLI도 포트가 차 있으면 공유 통로로 붙도록 고쳤다.
+
+### 2026-12-29 · opendaw.studio (main a5a682c) · Composite 효과로 원음/효과 전환 (브랜치 improve/sound-recipes 실험)
+
+`compositeSwitchExperimentScript`로 실험했다. 열지 않은 새 프로젝트에서 55 Hz 톱니파 4마디를 렌더링하고, 원본과 비교했다(샘플 차이 dB, 탐침 주파수 레벨).
+
+- `addAudioEffect("Composite", {dry: -Infinity, wet: 0})`에 빈 경로 하나만 두면 원본과 샘플 단위로 같다(−239 dB). 모든 대역을 끈 Revamp를 경로에 넣어도 같다. **쉬는 구간이 완전히 투명하다.**
+- 경로 안 장치도 자동화된다. 경로 안 Revamp의 `lowPass.frequency`에 `unit.addValueTrack(장치, ...)`를 걸었더니 해당 마디만 바뀌었다.
+- 경로의 `mute`를 자동화할 수 있다(`unit.addValueTrack(entry, "mute")`, 값 0/1). **단, 처음 만들 때 `mute: true`였던 경로는 자동화로 켜지지 않는다.** 정적으로 켜 두고 자동화의 쉬는 값으로 끄는 방식은 된다.
+- mute를 바꾸는 순간 짧은 과도음이 생긴다. 전환이 끝나는 마디의 샘플 차이가 −27 dB였다.
+- 이 구조로 처방을 바꾸면 요청 구간 밖의 변화를 정확히 0으로 만들 수 있다. 자동화할 수 없는 장치(찌그러짐, 모노 등)도 효과 경로에 넣을 수 있다. 설계는 `docs/design/sound-recipes-switch.md`에 있다.
