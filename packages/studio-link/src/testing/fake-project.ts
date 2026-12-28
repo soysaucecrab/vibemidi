@@ -19,12 +19,15 @@ export type FakeRegionData = {
 }
 export type FakeTrackData = { uuid: string; targetUuid: string; parameter: string; regions: FakeRegionData[] }
 export type FakeEffectData = { uuid: string; key: string; label: string; enabled: boolean; props: Record<string, unknown> }
+export type FakeNoteData = { uuid: string; position: number; duration: number; pitch: number }
+export type FakeNoteRegionData = { uuid: string; position: number; duration: number; notes: FakeNoteData[] }
 export type FakeUnitData = {
     uuid: string
     kind: string
     label: string
     effects: FakeEffectData[]
     valueTracks: FakeTrackData[]
+    noteRegions: FakeNoteRegionData[]
 }
 export type FakeProjectData = {
     name: string
@@ -71,9 +74,16 @@ export class FakeProject {
     }
 
     addUnit(label: string, kind = "instrument"): FakeUnitData {
-        const unit: FakeUnitData = { uuid: uuid(), kind, label, effects: [], valueTracks: [] }
+        const unit: FakeUnitData = { uuid: uuid(), kind, label, effects: [], valueTracks: [], noteRegions: [] }
         this.data.units.push(unit)
         return unit
+    }
+
+    /** Adds a note region with the given notes (positions relative to the region) to a unit. */
+    addNoteRegion(unit: FakeUnitData, position: number, duration: number, notes: Omit<FakeNoteData, "uuid">[] = []): FakeNoteRegionData {
+        const region: FakeNoteRegionData = { uuid: uuid(), position, duration, notes: notes.map(n => ({ ...n, uuid: uuid() })) }
+        unit.noteRegions.push(region)
+        return region
     }
 
     /** The user changes something in the studio. */
@@ -96,6 +106,7 @@ const workingCopy = (studio: FakeProject): unknown => {
         for (const unit of data.units) {
             if (unit.uuid === id) {return unitApi(unit)}
             for (const effect of unit.effects) {if (effect.uuid === id) {return effectApi(unit, effect)}}
+        for (const region of unit.noteRegions) {if (region.uuid === id) {return noteRegionApi(unit, region)}}
             for (const track of unit.valueTracks) {
                 if (track.uuid === id) {return trackApi(unit, track)}
                 for (const region of track.regions) {if (region.uuid === id) {return regionApi(unit, track, region)}}
@@ -129,7 +140,19 @@ const workingCopy = (studio: FakeProject): unknown => {
         },
         remove() {track.regions = track.regions.filter(r => r !== region)},
     })
+    const noteTrackApi = (unit: FakeUnitData) => ({
+        get audioUnit() {return unitApi(unit)},
+        get regions() {return unit.noteRegions.map(region => noteRegionApi(unit, region))},
+    })
+    const noteRegionApi = (unit: FakeUnitData, region: FakeNoteRegionData) => ({
+        get uuid() {return region.uuid},
+        get position() {return region.position},
+        get duration() {return region.duration},
+        get track() {return noteTrackApi(unit)},
+        get events() {return region.notes.map(note => ({ ...note }))},
+    })
     const trackApi = (unit: FakeUnitData, track: FakeTrackData) => ({
+        get audioUnit() {return unitApi(unit)},
         get uuid() {return track.uuid},
         get parameter() {return track.parameter},
         get target() {
@@ -160,6 +183,7 @@ const workingCopy = (studio: FakeProject): unknown => {
         get key() {return effect.key},
         get label() {return effect.label},
         get enabled() {return effect.enabled},
+        set enabled(value: boolean) {effect.enabled = value},
         get props() {return effect.props},
         get audioUnit() {return unitApi(unit)},
         remove() {
@@ -173,7 +197,7 @@ const workingCopy = (studio: FakeProject): unknown => {
         get label() {return unit.label},
         get audioEffects() {return unit.effects.map(e => effectApi(unit, e))},
         get valueTracks() {return unit.valueTracks.map(t => trackApi(unit, t))},
-        noteTracks: [],
+        get noteTracks() {return unit.noteRegions.length > 0 ? [noteTrackApi(unit)] : []},
         audioTracks: [],
         addAudioEffect(key: string, props: Record<string, unknown> = {}) {
             const { label, enabled, ...rest } = props

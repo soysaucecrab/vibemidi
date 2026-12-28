@@ -32,6 +32,8 @@ export type Edit = {
     readonly range: { readonly from: number; readonly to: number; readonly track: string }
     readonly ops: readonly Op[]
     readonly inverse: readonly Op[]
+    /** What the edit lives on in openDAW, for before/after comparison */
+    readonly targets?: { readonly effectUuid: string; readonly trackUuid: string }
 }
 
 export class EditError extends Error {
@@ -192,6 +194,7 @@ export const shapeSound = async (studio: Studio, request: ShapeSoundRequest): Pr
             kind: entry.kind,
             range: { from: plan.range.from, to: plan.range.to, track: request.track },
             ops: [{ op: "lane.apply", params: applyParams }],
+            targets: { effectUuid: result.effect.uuid, trackUuid: result.track.uuid },
             inverse: [{
                 op: "lane.revert",
                 params: {
