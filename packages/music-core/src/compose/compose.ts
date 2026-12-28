@@ -305,7 +305,10 @@ const composeSections = (parsed: ParsedBlueprint, last: number, first: Join | un
 
 /** Inner voices may stay put, and stabs repeat their chord: only melodic lines are checked for being stuck. */
 const stuckSkipFor = (tracks: Partial<Record<Part, string>>, texture: Texture): string[] =>
-    [`${tracks.rh}/A`, `${tracks.lh}/A`, `${tracks.lh}/T`, ...(texture === "toccata" || texture === "arpeggio" ? [tracks.lh ?? ""] : [])]
+    [`${tracks.rh}/A`, `${tracks.lh}/A`, `${tracks.lh}/T`,
+        ...(texture === "toccata" || texture === "arpeggio" ? [tracks.lh ?? ""] : []),
+        // the toccata pedal leaps between a root and its octave on purpose
+        ...(texture === "toccata" ? [tracks.pedal ?? ""] : [])]
 
 const sameVoicing = (a: Voicing | undefined, b: Voicing | undefined) =>
     a !== undefined && b !== undefined && a.S === b.S && a.A === b.A && a.T === b.T && a.B === b.B
