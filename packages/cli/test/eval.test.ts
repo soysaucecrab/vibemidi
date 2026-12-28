@@ -1,6 +1,6 @@
 import type { MidiFile, MidiNote } from "@vibemidi/music-core"
 import { describe, expect, it } from "vitest"
-import { evaluatePiece, parseChordLabel, spread, summarize } from "../src/eval.ts"
+import { evaluatePiece, parseChordLabel, pickSet, spread, summarize } from "../src/eval.ts"
 import { parseArgs } from "../src/commands.ts"
 
 const PPQ = 480
@@ -45,7 +45,7 @@ describe("parseChordLabel", () => {
 describe("evaluatePiece", () => {
     it("scores key and bar chords and never looks at the CHORDS track", () => {
         const result = evaluatePiece("001.mid", piece())!
-        expect(result).toMatchObject({ keyTruth: "C", keyFound: "C", keyCorrect: true, bars: 4, barsRootCorrect: 4, barsMajMinCorrect: 4 })
+        expect(result).toMatchObject({ keyTruth: "C", keyFound: "C", keyCorrect: true, bars: 4, barsRootCorrect: 4, majMinBars: 4, barsMajMinCorrect: 4, otherBars: 0 })
     })
 
     it("counts a dominant seventh as the major family and reports misses", () => {
@@ -69,6 +69,20 @@ describe("evaluatePiece", () => {
 })
 
 describe("helpers", () => {
+    it("keeps the dev set apart from the test set", () => {
+        const files = Array.from({ length: 300 }, (_, i) => `${String(i).padStart(3, "0")}.mid`)
+        const test = pickSet(files, "test", 999)
+        const dev = pickSet(files, "dev", 100)
+        expect(test).toHaveLength(20)
+        expect(dev).toHaveLength(100)
+        expect(dev.filter(f => test.includes(f))).toEqual([])
+    })
+
+    it("scores sus chords apart from major/minor", () => {
+        const sus = piece({ markers: ["C:M", "A:m", "F:M", "G:sus4"].map((text, bar) => ({ track: 0, tick: bar * BAR, text })) })
+        expect(evaluatePiece("007.mid", sus)).toMatchObject({ majMinBars: 3, barsMajMinCorrect: 3, otherBars: 1 })
+    })
+
     it("spreads a sample evenly", () => {
         expect(spread([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 3)).toEqual([1, 6, 11])
         expect(spread([1, 2], 5)).toEqual([1, 2])
@@ -79,13 +93,14 @@ describe("helpers", () => {
         const a = evaluatePiece("a", piece())!
         const b = { ...a, keyCorrect: false, keyRelated: false, barsMajMinCorrect: 2, barsRootCorrect: 3 }
         expect(summarize([a, b])).toEqual({
-            pieces: 2, keyAccuracy: 0.5, keyRelatedAccuracy: 0.5, bars: 8, chordRootAccuracy: 0.875, chordMajMinAccuracy: 0.75,
+            pieces: 2, keyAccuracy: 0.5, keyRelatedAccuracy: 0.5, bars: 8, chordRootAccuracy: 0.875, chordMajMinAccuracy: 0.75, chordOtherAccuracy: 0,
         })
     })
 
     it("parses eval-analysis arguments", () => {
         expect(parseArgs(["eval-analysis", "--data", "eval/data/x", "--count", "5"]))
-            .toMatchObject({ ok: true, command: "eval-analysis", evaluation: { dir: "eval/data/x", count: 5 } })
+            .toMatchObject({ ok: true, command: "eval-analysis", evaluation: { dir: "eval/data/x", count: 5, set: "test" } })
+        expect(parseArgs(["eval-analysis", "--data", "x", "--set", "train"]).ok).toBe(false)
         expect(parseArgs(["eval-analysis"]).ok).toBe(false)
     })
 })

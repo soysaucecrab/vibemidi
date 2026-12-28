@@ -38,7 +38,8 @@ Commands:
   recipe-check     Apply and revert every recipe on --track/--from/--to, and report what was measured
   demo             Put "Lead" and "Stereo Lead" arpeggios on an empty or fixture-only project
   revamp-bands     Read every band of the Revamp devices on --track (read-only)
-  eval-analysis    Score key and chord analysis on POP909-CL MIDI files: --data <folder> [--count 20] (no openDAW needed)
+  eval-analysis    Score key and chord analysis on POP909-CL: --data <folder> [--set test|dev] [--count n] (no openDAW needed)
+                   test is a fixed 20-piece spread; tune on dev only
   revamp-order     Measure the Revamp low-pass slope for order 0..3 in a throwaway project
   automation-test  Measure automation outside its region in a throwaway project
   drop-test        Check whether openDAW drops a script's change when the studio changed meanwhile (edits Lead: undo after)
@@ -277,11 +278,11 @@ export type ParsedArgs =
         readonly port: number
         readonly waitMs: number
         readonly muffle?: MuffleOptions
-        readonly evaluation?: { readonly dir: string; readonly count: number }
+        readonly evaluation?: { readonly dir: string; readonly count: number; readonly set: "test" | "dev" }
     }
     | { readonly ok: false; readonly message: string }
 
-const VALUE_FLAGS = new Set(["--port", "--wait", "--from", "--to", "--track", "--amount", "--recipe", "--data", "--count"])
+const VALUE_FLAGS = new Set(["--port", "--wait", "--from", "--to", "--track", "--amount", "--recipe", "--data", "--count", "--set"])
 const BOOLEAN_FLAGS = new Set(["--no-measure"])
 
 const wholeNumber = (flag: string, raw: string | undefined, min: number, max = Number.MAX_SAFE_INTEGER): number | string => {
@@ -318,7 +319,9 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
         const count = wholeNumber("--count", values.get("--count") ?? "20", 1)
         if (dir === undefined) {return { ok: false, message: "eval-analysis needs --data <folder of .mid files>" }}
         if (typeof count === "string") {return { ok: false, message: count }}
-        return { ...base, evaluation: { dir, count } }
+        const set = values.get("--set") ?? "test"
+        if (set !== "test" && set !== "dev") {return { ok: false, message: "--set must be test or dev" }}
+        return { ...base, evaluation: { dir, count, set } }
     }
     if (command === "revamp-bands") {
         const track = values.get("--track")

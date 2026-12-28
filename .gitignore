@@ -8,3 +8,4 @@ coverage/
 *.mid
 score.json
 eval/data/
+eval/scratch/

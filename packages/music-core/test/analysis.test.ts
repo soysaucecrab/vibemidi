@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest"
 import {
+    bassLine,
     chordFamily,
+    chordRoleScore,
     chordName,
     detectChords,
     detectKey,
+    detectSongKey,
     dominantInSpan,
     keyName,
     keySignatureName,
@@ -166,5 +169,32 @@ describe("helpers", () => {
         const segments = [{ from: 0, to: 1000, name: "a" }, { from: 1000, to: 3840, name: "b" }]
         expect(dominantInSpan(segments, 0, 3840)?.name).toBe("b")
         expect(dominantInSpan(segments, 5000, 6000)).toBeNull()
+    })
+})
+
+describe("song key", () => {
+    // Am - F - C - G - Am - Dm - E - Am: a minor-key progression whose pitch content leans towards C major
+    const minorSong = [
+        ...block(0, [45, 57, 60, 64]), ...block(1, [41, 57, 60, 65]), ...block(2, [48, 55, 60, 64]), ...block(3, [43, 55, 59, 62]),
+        ...block(4, [45, 57, 60, 64]), ...block(5, [50, 57, 62, 65]), ...block(6, [40, 56, 59, 64]), ...block(7, [45, 57, 60, 64]),
+    ]
+
+    it("uses the bass line: the lowest note sounding at each onset", () => {
+        const notes = [{ start: 0, duration: 960, pitch: 48 }, { start: 0, duration: 960, pitch: 64 }, { start: 480, duration: 480, pitch: 60 }]
+        expect(bassLine(notes).map(n => n.pitch)).toEqual([48])
+    })
+
+    it("scores chords by their role in a key", () => {
+        const chords = detectChords(minorSong, 0, 8 * BAR, { key: null })
+        expect(chordRoleScore(chords, { tonic: 9, mode: "minor" })).toBeGreaterThan(chordRoleScore(chords, { tonic: 0, mode: "major" }))
+        expect(chordRoleScore([], { tonic: 0, mode: "major" })).toBe(0)
+    })
+
+    it("hears a minor song that starts and ends on its tonic", () => {
+        expect(keyName(detectSongKey(minorSong)!)).toBe("Am")
+    })
+
+    it("can still use the Krumhansl profile on request", () => {
+        expect(detectKey(minorSong, undefined, undefined, { profile: "krumhansl", bassWeight: 0 })!.ranking).toHaveLength(24)
     })
 })

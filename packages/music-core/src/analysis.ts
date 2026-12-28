@@ -17,9 +17,26 @@ export type Mode = "major" | "minor"
 export type Key = { readonly tonic: number; readonly mode: Mode }
 export type KeyEstimate = Key & { readonly score: number; readonly ranking: readonly (Key & { readonly score: number })[] }
 
-/** Krumhansl & Kessler (1982) key profiles, tonic first. */
-const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
-const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
+/** Key profiles, tonic first. Krumhansl & Kessler (1982), and Albrecht & Shanahan (2013) which did better on pop. */
+export const KEY_PROFILES = {
+    krumhansl: {
+        major: [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88],
+        minor: [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17],
+    },
+    albrecht: {
+        major: [0.238, 0.006, 0.111, 0.006, 0.137, 0.094, 0.016, 0.214, 0.009, 0.08, 0.008, 0.081],
+        minor: [0.22, 0.006, 0.104, 0.123, 0.019, 0.103, 0.012, 0.214, 0.062, 0.022, 0.061, 0.052],
+    },
+} as const
+
+export type KeyProfile = keyof typeof KEY_PROFILES
+
+export type KeyOptions = {
+    /** Default "albrecht" */
+    readonly profile?: KeyProfile
+    /** Extra weight for the lowest sounding note at each onset. Default 1 */
+    readonly bassWeight?: number
+}
 
 export const keyName = (key: Key): string => PITCH_NAMES[key.tonic] + (key.mode === "minor" ? "m" : "")
 
@@ -46,13 +63,34 @@ const correlation = (a: readonly number[], b: readonly number[]): number => {
     return da === 0 || db === 0 ? 0 : num / Math.sqrt(da * db)
 }
 
-/** Krumhansl-Schmuckler key finding. Returns null when there are no notes. */
-export const detectKey = (notes: readonly AnalysisNote[], from?: number, to?: number): KeyEstimate | null => {
+/** Notes that are the lowest sounding pitch when they start. */
+export const bassLine = (notes: readonly AnalysisNote[]): AnalysisNote[] => {
+    const sorted = [...notes].sort((a, b) => a.start - b.start || a.pitch - b.pitch)
+    const out: AnalysisNote[] = []
+    const sounding: AnalysisNote[] = []
+    for (const note of sorted) {
+        for (let i = sounding.length - 1; i >= 0; i--) {
+            const other = sounding[i] as AnalysisNote
+            if (other.start + other.duration <= note.start) {sounding.splice(i, 1)}
+        }
+        if (!sounding.some(other => other.pitch < note.pitch)) {out.push(note)}
+        sounding.push(note)
+    }
+    return out
+}
+
+/** Key-profile correlation (Krumhansl-Schmuckler) over all 24 keys. Returns null when there are no notes. */
+export const detectKey = (notes: readonly AnalysisNote[], from?: number, to?: number, options: KeyOptions = {}): KeyEstimate | null => {
+    const profiles = KEY_PROFILES[options.profile ?? "albrecht"]
+    const bassWeight = options.bassWeight ?? 1
     const weights = pitchClassWeights(notes, from, to)
+    if (bassWeight > 0) {
+        pitchClassWeights(bassLine(notes), from, to).forEach((w, i) => {weights[i] = (weights[i] ?? 0) + bassWeight * w})
+    }
     if (weights.every(w => w === 0)) {return null}
     const ranking: (Key & { score: number })[] = []
     for (let tonic = 0; tonic < 12; tonic++) {
-        for (const [mode, profile] of [["major", MAJOR_PROFILE], ["minor", MINOR_PROFILE]] as const) {
+        for (const [mode, profile] of [["major", profiles.major], ["minor", profiles.minor]] as const) {
             const rotated = profile.map((_, i) => profile[(i - tonic + 12) % 12] ?? 0)
             ranking.push({ tonic, mode, score: correlation(weights, rotated) })
         }
@@ -88,10 +126,10 @@ export type Chord = { readonly root: number; readonly quality: Quality; readonly
 
 /** Triad family used for "major/minor" scoring: dominant and major sevenths count as major, and so on. */
 export const chordFamily = (quality: string): "maj" | "min" | "dim" | "aug" | "sus" | "other" => {
-    if (["M", "7", "M7", "6", "maj", "maj7", "9", "M9", "add9"].includes(quality)) {return "maj"}
+    if (["M", "7", "D7", "M7", "6", "maj", "maj7", "9", "M9", "add9"].includes(quality)) {return "maj"}
     if (["m", "m7", "m6", "mM7", "min", "min7", "m9"].includes(quality)) {return "min"}
     if (["dim", "dim7", "m7b5", "hdim7", "o", "o7", "ø"].includes(quality)) {return "dim"}
-    if (["aug", "+", "aug7"].includes(quality)) {return "aug"}
+    if (["aug", "+", "aug7", "+7"].includes(quality)) {return "aug"}
     if (quality.startsWith("sus")) {return "sus"}
     return "other"
 }
@@ -241,4 +279,64 @@ export const dominantInSpan = <T extends { readonly from: number; readonly to: n
         }
     }
     return best
+}
+
+// ------------------------------------------------------------------ song key
+
+/** How strongly each chord role points at a key: [interval from tonic, qualities, weight]. */
+const MAJOR_ROLES: readonly (readonly [number, readonly string[], number])[] = [
+    [0, ["M", "M7", "6", "sus2", "sus4"], 2], [5, ["M", "M7", "6", "sus2", "sus4"], 1], [7, ["M", "7", "sus4", "sus2"], 1.2],
+    [9, ["m", "m7"], 1], [2, ["m", "m7"], 0.8], [4, ["m", "m7"], 0.5],
+]
+const MINOR_ROLES: readonly (readonly [number, readonly string[], number])[] = [
+    [0, ["m", "m7", "m6", "sus2", "sus4"], 2], [5, ["m", "m7"], 1], [7, ["M", "7", "m", "m7"], 1], [8, ["M", "M7"], 1],
+    [3, ["M", "M7"], 0.6], [10, ["M", "7"], 0.8],
+]
+
+/** Time-weighted fit of chords to a key's functions: tonic counts most, chords outside the key count against. */
+export const chordRoleScore = (chords: readonly ChordSegment[], key: Key): number => {
+    const roles = key.mode === "major" ? MAJOR_ROLES : MINOR_ROLES
+    let total = 0
+    let score = 0
+    for (const chord of chords) {
+        const length = chord.to - chord.from
+        const interval = (chord.root - key.tonic + 12) % 12
+        const role = roles.find(([r, qualities]) => r === interval && qualities.includes(chord.quality))
+        score += (role ? role[2] : -0.5) * length
+        total += length
+    }
+    return total === 0 ? 0 : score / total
+}
+
+const tonicFit = (chord: ChordSegment | undefined, key: Key): number => {
+    if (chord === undefined || chord.root !== key.tonic) {return 0}
+    const minor = ["m", "m7", "m6"].includes(chord.quality)
+    return (key.mode === "minor") === minor ? 1 : 0.3
+}
+
+export type SongKeyOptions = KeyOptions & {
+    /** Weight of the chord-role fit. Default 0.3 */
+    readonly roleWeight?: number
+    /** Bonus when the last chord is the tonic chord. Default 0.2 */
+    readonly finalWeight?: number
+}
+
+/**
+ * The key of a whole passage: profile correlation plus how the chords behave in each candidate key and whether the
+ * passage ends on its tonic. Weights were chosen on a POP909-CL dev split (90-91 % there), never on the test set.
+ */
+export const detectSongKey = (notes: readonly AnalysisNote[], from?: number, to?: number, options: SongKeyOptions = {}): KeyEstimate | null => {
+    const profile = detectKey(notes, from, to, options)
+    if (profile === null) {return null}
+    const start = from ?? Math.min(...notes.map(n => n.start))
+    const end = to ?? Math.max(...notes.map(n => n.start + n.duration))
+    const chords = detectChords(notes, start, end, { key: null })
+    const roleWeight = options.roleWeight ?? 0.3
+    const finalWeight = options.finalWeight ?? 0.2
+    const ranking = profile.ranking.map(k => ({
+        tonic: k.tonic, mode: k.mode,
+        score: k.score + roleWeight * chordRoleScore(chords, k) + finalWeight * tonicFit(chords.at(-1), k),
+    })).sort((a, b) => b.score - a.score)
+    const best = ranking[0] as Key & { score: number }
+    return { tonic: best.tonic, mode: best.mode, score: best.score, ranking }
 }

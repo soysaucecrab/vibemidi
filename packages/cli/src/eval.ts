@@ -5,7 +5,7 @@
 import {
     chordFamily,
     detectChords,
-    detectKey,
+    detectSongKey,
     dominantInSpan,
     keyName,
     keySignatureTonic,
@@ -40,9 +40,15 @@ export type PieceResult = {
     readonly keyCorrect: boolean
     /** Same tonic, or relative major/minor, or a fifth away: the usual near misses */
     readonly keyRelated: boolean
+    /** Bars with a chord in the answer */
     readonly bars: number
     readonly barsRootCorrect: number
+    /** Bars whose answer is a major or minor family chord (MIREX "majmin" style); the others are reported apart */
+    readonly majMinBars: number
     readonly barsMajMinCorrect: number
+    /** Bars whose answer is sus, diminished or augmented, and how many of those matched root and family */
+    readonly otherBars: number
+    readonly otherCorrect: number
     /** A few wrong bars for a quick look: bar number, truth, found */
     readonly misses: readonly { readonly bar: number; readonly truth: string; readonly found: string }[]
 }
@@ -81,7 +87,7 @@ export const evaluatePiece = (name: string, file: MidiFile): PieceResult | null 
     if (notes.length === 0 || firstKey === undefined) {return null}
     const truthKey: Key = { tonic: keySignatureTonic(firstKey.sharps, firstKey.minor), mode: firstKey.minor ? "minor" : "major" }
     const end = Math.max(...notes.map(n => n.start + n.duration))
-    const found = detectKey(notes)
+    const found = detectSongKey(notes)
     if (found === null) {return null}
     const markers = [...file.markers].sort((a, b) => a.tick - b.tick)
     const truthSegments = markers.map((m, i) => ({
@@ -90,7 +96,7 @@ export const evaluatePiece = (name: string, file: MidiFile): PieceResult | null 
         chord: parseChordLabel(m.text),
     }))
     const detected = detectChords(notes, 0, end, { key: found })
-    let bars = 0, rootOk = 0, majMinOk = 0
+    let bars = 0, rootOk = 0, majMinBars = 0, majMinOk = 0, otherBars = 0, otherOk = 0
     const misses: { bar: number; truth: string; found: string }[] = []
     const starts = barStarts(file, end)
     starts.forEach((start, i) => {
@@ -99,10 +105,18 @@ export const evaluatePiece = (name: string, file: MidiFile): PieceResult | null 
         const guess = dominantInSpan(detected, start, stop)
         if (truth === null || guess === null) {return}
         bars++
+        const family = chordFamily(truth.quality)
         const sameRoot = truth.root === guess.root
-        const sameFamily = chordFamily(truth.quality) === chordFamily(guess.quality)
+        const match = sameRoot && family === chordFamily(guess.quality)
         if (sameRoot) {rootOk++}
-        if (sameRoot && sameFamily) {majMinOk++} else if (misses.length < 8) {
+        if (family === "maj" || family === "min") {
+            majMinBars++
+            if (match) {majMinOk++}
+        } else {
+            otherBars++
+            if (match) {otherOk++}
+        }
+        if (!match && misses.length < 8) {
             misses.push({ bar: i + 1, truth: truth.label, found: `${PITCH_NAMES[guess.root]}:${guess.quality}` })
         }
     })
@@ -114,7 +128,10 @@ export const evaluatePiece = (name: string, file: MidiFile): PieceResult | null 
         keyRelated: related(truthKey, found),
         bars,
         barsRootCorrect: rootOk,
+        majMinBars,
         barsMajMinCorrect: majMinOk,
+        otherBars,
+        otherCorrect: otherOk,
         misses,
     }
 }
@@ -126,6 +143,8 @@ export type EvalSummary = {
     readonly bars: number
     readonly chordRootAccuracy: number
     readonly chordMajMinAccuracy: number
+    /** sus, diminished and augmented bars: root and family */
+    readonly chordOtherAccuracy: number
 }
 
 export const summarize = (results: readonly PieceResult[]): EvalSummary => {
@@ -137,7 +156,8 @@ export const summarize = (results: readonly PieceResult[]): EvalSummary => {
         keyRelatedAccuracy: ratio(results.filter(r => r.keyRelated).length, results.length),
         bars,
         chordRootAccuracy: ratio(results.reduce((s, r) => s + r.barsRootCorrect, 0), bars),
-        chordMajMinAccuracy: ratio(results.reduce((s, r) => s + r.barsMajMinCorrect, 0), bars),
+        chordMajMinAccuracy: ratio(results.reduce((s, r) => s + r.barsMajMinCorrect, 0), results.reduce((s, r) => s + r.majMinBars, 0)),
+        chordOtherAccuracy: ratio(results.reduce((s, r) => s + r.otherCorrect, 0), results.reduce((s, r) => s + r.otherBars, 0)),
     }
 }
 
@@ -148,9 +168,20 @@ export const spread = <T>(items: readonly T[], count: number): T[] => {
     return Array.from({ length: count }, (_, i) => items[Math.round(i * (items.length - 1) / (count - 1))] as T)
 }
 
+/** The test set is a fixed spread of 20 pieces; "dev" draws from everything else, for tuning without peeking. */
+export const TEST_SIZE = 20
+
+export const pickSet = (files: readonly string[], set: "test" | "dev", count: number): string[] => {
+    const test = spread(files, TEST_SIZE)
+    if (set === "test") {return test}
+    const excluded = new Set(test)
+    return spread(files.filter(f => !excluded.has(f)), count)
+}
+
 export type EvalOptions = {
     readonly dir: string
     readonly count: number
+    readonly set: "test" | "dev"
     readonly out: (line: string) => void
     readonly err: (line: string) => void
 }
@@ -163,20 +194,23 @@ export const runEvalAnalysis = async (options: EvalOptions): Promise<EvalSummary
     const files = (await readdir(options.dir)).filter(f => f.toLowerCase().endsWith(".mid")).sort()
     if (files.length === 0) {throw new Error(`No .mid files in ${options.dir}`)}
     const results: PieceResult[] = []
-    for (const name of spread(files, options.count)) {
+    for (const name of pickSet(files, options.set, options.count)) {
         const result = evaluatePiece(name, parseMidi(new Uint8Array(await readFile(join(options.dir, name)))))
         if (result === null) {
             options.err(`skip ${name}: no notes or no key signature`)
             continue
         }
         results.push(result)
-        const pct = (n: number) => `${Math.round(100 * n / Math.max(1, result.bars))}%`
+        const pct = (n: number, d: number) => `${Math.round(100 * n / Math.max(1, d))}%`
         options.err(`${name.padEnd(10)} key ${result.keyTruth.padEnd(4)} -> ${result.keyFound.padEnd(4)} ${result.keyCorrect ? "ok  " : result.keyRelated ? "near" : "MISS"}`
-            + `  chords ${result.barsMajMinCorrect}/${result.bars} (${pct(result.barsMajMinCorrect)}), root ${pct(result.barsRootCorrect)}`)
+            + `  majmin ${result.barsMajMinCorrect}/${result.majMinBars} (${pct(result.barsMajMinCorrect, result.majMinBars)}), root ${pct(result.barsRootCorrect, result.bars)}`
+            + `, sus/dim/aug ${result.otherCorrect}/${result.otherBars}`)
     }
     const summary = summarize(results)
     options.out(JSON.stringify({ summary, results }, null, 2))
-    options.err(`\nkey ${Math.round(100 * summary.keyAccuracy)}% (near misses included ${Math.round(100 * summary.keyRelatedAccuracy)}%), `
-        + `bar chords ${Math.round(100 * summary.chordMajMinAccuracy)}% (root ${Math.round(100 * summary.chordRootAccuracy)}%) over ${summary.bars} bars in ${summary.pieces} pieces`)
+    const p = (x: number) => `${(100 * x).toFixed(1)}%`
+    options.err(`\n${options.set} set: key ${p(summary.keyAccuracy)} (near misses included ${p(summary.keyRelatedAccuracy)}), `
+        + `bar chords majmin ${p(summary.chordMajMinAccuracy)}, root ${p(summary.chordRootAccuracy)}, sus/dim/aug ${p(summary.chordOtherAccuracy)} `
+        + `over ${summary.bars} bars in ${summary.pieces} pieces`)
     return summary
 }
