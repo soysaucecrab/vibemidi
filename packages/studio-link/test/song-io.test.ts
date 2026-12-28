@@ -4,10 +4,12 @@ import { fitWav, loadSongScript, renderWavScript, type RenderResult, type SongSp
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
 
 describe("loadSongScript", () => {
-    it("builds a project with one unit and region per track, then opens it", async () => {
+    it("replaces the units and markers with one unit and region per track, then opens it", async () => {
         const added: { label: string; events: unknown[] }[] = []
         let opened = false
+        const removed: string[] = []
         const project = {
+            audioUnits: [{ kind: "instrument", remove: () => removed.push("old unit") }, { kind: "output", remove: () => removed.push("output") }],
             bpm: 0, timeSignature: null as unknown, duration: 0,
             addInstrumentUnit: (_key: string, props: { label: string }) => {
                 const record = { label: props.label, events: [] as unknown[] }
@@ -17,7 +19,7 @@ describe("loadSongScript", () => {
                     noteTracks: [{ addRegion: () => ({ addEvents: (events: unknown[]) => {record.events = events} }) }],
                 }
             },
-            markers: [] as unknown[],
+            markers: [{ remove: () => removed.push("old marker") }] as unknown[],
             addMarker(props: unknown) {this.markers.push(props)},
             openInStudio: () => {opened = true},
         }
@@ -26,10 +28,11 @@ describe("loadSongScript", () => {
             tracks: [{ label: "Melody", patch: "lead", notes: [{ start: 0, duration: 960, pitch: 72, velocity: 0.8 }] }, { label: "Empty", patch: "keys", notes: [] }],
         }
         const run = new AsyncFunction("openDAW", loadSongScript(song).code)
-        expect(await run({ newProject: () => project })).toEqual({ name: "Test", tracks: ["Melody", "Empty"] })
+        expect(await run({ getProject: async () => project })).toEqual({ name: "Test", tracks: ["Melody", "Empty"] })
         expect(project).toMatchObject({ bpm: 100, timeSignature: { numerator: 4, denominator: 4 }, duration: 3840 })
         expect(added).toEqual([{ label: "Melody", events: [{ position: 0, duration: 960, pitch: 72, velocity: 0.8 }] }, { label: "Empty", events: [] }])
-        expect(project.markers).toEqual([{ position: 0, label: "1절" }])
+        expect(removed).toEqual(["old unit", "old marker"])
+        expect(project.markers.slice(1)).toEqual([{ position: 0, label: "1절" }])
         expect(opened).toBe(true)
     })
 })

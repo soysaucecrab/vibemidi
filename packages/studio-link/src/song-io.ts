@@ -30,11 +30,17 @@ export type SongSpec = {
     readonly markers?: readonly { readonly position: number; readonly label: string }[]
 }
 
-/** Replaces the project open in the studio with a new one built from the spec. */
+/**
+ * Rebuilds the project open in the studio from the spec: removes every unit but the output and every marker, then adds
+ * the tracks. One edit of the same project, because openDAW.newProject().openInStudio() asks the user to confirm
+ * closing a changed project and returns before they answer (findings, 2026-12-29).
+ */
 export const loadSongScript = (song: SongSpec, patches: typeof PATCHES = PATCHES): StudioScript => script`
 const SONG = ${song}
 const PATCHES = ${patches}
-const project = openDAW.newProject(SONG.name)
+const project = await openDAW.getProject()
+for (const unit of [...project.audioUnits]) {if (unit.kind !== "output") {unit.remove()}}
+for (const marker of [...project.markers]) {marker.remove()}
 project.bpm = SONG.bpm
 project.timeSignature = {numerator: SONG.meter[0], denominator: SONG.meter[1]}
 project.duration = SONG.duration
