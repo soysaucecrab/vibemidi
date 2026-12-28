@@ -1,0 +1,12 @@
+{
+  "id": "key",
+  "about": "A question about the song is answered from analysis and changes nothing",
+  "setup": [{ "blueprint": "base.json", "start_bar": 1 }],
+  "turns": ["이 곡 조가 뭐야?"],
+  "expect": [
+    { "check": "tool_called", "tool": "analyze" },
+    { "check": "reply_matches", "pattern": "A ?단조|Am|가단조|C ?장조" },
+    { "check": "notes_unchanged" },
+    { "check": "no_edits" }
+  ]
+}

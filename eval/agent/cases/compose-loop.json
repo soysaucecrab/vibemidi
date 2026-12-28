@@ -1,0 +1,13 @@
+{
+  "id": "compose-loop",
+  "about": "A composing request without questions writes a looping piece that passes the checks",
+  "setup": [],
+  "turns": ["게임용으로 반복되는 짧은 피아노 곡 하나 만들어줘. 8마디 정도. 나머지는 알아서 정하고, 설계도는 보여주기만 하고 승인 기다리지 말고 바로 만들어줘."],
+  "expect": [
+    { "check": "tool_called", "tool": "compose_section" },
+    { "check": "bars_at_least", "bars": 8 },
+    { "check": "loop_enabled" },
+    { "check": "check_passes" },
+    { "check": "reply_korean" }
+  ]
+}

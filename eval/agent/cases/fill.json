@@ -1,0 +1,15 @@
+{
+  "id": "fill",
+  "about": "Filling an empty bar writes notes there and nowhere else",
+  "setup": [
+    { "blueprint": "base.json", "start_bar": 1, "sections": [{ "name": "A", "bars": 4, "texture": "arpeggio", "dynamic": 0.5, "chords": ["Am", "F", "C", "G"] }] },
+    { "blueprint": "base.json", "start_bar": 6, "sections": [{ "name": "B", "bars": 3, "texture": "arpeggio", "dynamic": 0.5, "chords": ["Am", "Dm", "E"] }] }
+  ],
+  "turns": ["Piano LH 5마디가 비어 있어. 앞뒤에 맞게 채워줘"],
+  "expect": [
+    { "check": "tool_called", "tool": "fill_bars" },
+    { "check": "notes_in", "track": "Piano LH", "from_bar": 5, "to_bar": 5, "min": 1 },
+    { "check": "notes_unchanged_outside", "track": "Piano LH", "from_bar": 5, "to_bar": 5 },
+    { "check": "reply_korean" }
+  ]
+}
