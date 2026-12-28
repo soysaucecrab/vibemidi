@@ -7,6 +7,7 @@ import {
     EXIT_TOOLS_CHANGED,
     parseArgs,
     runCommand,
+    summarizeRevampOrder,
     type CommandName,
 } from "../src/commands.ts"
 
@@ -88,6 +89,31 @@ describe("probe", () => {
         expect(await run("probe", { runScript: () => ({ text: "Error: No project", isError: true }) })).toBe(EXIT_FAILED)
         expect(err.at(-1)).toBe("run_script failed: Error: No project")
         expect(fake?.task).toBeNull()
+    })
+})
+
+describe("revamp-order", () => {
+    it("runs the measurement in its own task and summarises slopes", async () => {
+        const band = (order: number) => ({ enabled: true, order, frequency: 1000, q: 0.7 })
+        const result = {
+            cutoff: 1000,
+            probes: [1980, 3960],
+            sampleRate: 48000,
+            runs: [
+                { order: null, band: { ...band(0), enabled: false }, levels: [-20, -26] },
+                { order: 0, band: band(0), levels: [-26, -38] },
+                { order: 3, band: band(3), levels: [-44, -74] },
+            ],
+        }
+        expect(await run("revamp-order", { runScript: () => ({ text: JSON.stringify(result), isError: false }) }))
+            .toBe(EXIT_OK)
+        expect(fake?.finishedTasks).toEqual(["VibeMIDI: measuring Revamp"])
+        expect(err.join("\n")).toContain("order 0 (reads back 0, q 0.7): -6.0 -12.0  -> -6.0 dB/oct")
+        expect(err.join("\n")).toContain("order 3 (reads back 3, q 0.7): -24.0 -48.0  -> -24.0 dB/oct")
+    })
+
+    it("needs a reference run", () => {
+        expect(summarizeRevampOrder({ cutoff: 1000, probes: [], sampleRate: 48000, runs: [] })).toEqual(["No reference run"])
     })
 })
 

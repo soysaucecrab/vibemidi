@@ -39,7 +39,7 @@ TypeScript strict, ESM, npm workspaces, Vitest, MCP. 새 의존성은 이유를 
 npm test              전체 단위 테스트
 npm run typecheck
 npm run lint
-npm run cli -- <명령>  context: get_context 출력, probe: 읽기 전용 스크립트로 트랙 목록
+npm run cli -- <명령>  context: get_context 출력, probe: 읽기 전용 스크립트로 트랙 목록, revamp-order: Revamp 필터 기울기 측정(메모리 속 프로젝트)
 npm run mcp           MCP 서버를 stdio로 실행 (M2부터)
 ```
 

@@ -1,8 +1,10 @@
 import {
     probeScript,
+    revampOrderScript,
     Studio,
     StudioError,
     UserCancelledError,
+    type RevampOrderResult,
     type StudioInfo,
     type StudioServer,
 } from "@vibemidi/studio-link"
@@ -12,7 +14,7 @@ export const EXIT_FAILED = 1
 export const EXIT_TOOLS_CHANGED = 2
 export const EXIT_USAGE = 64
 
-export const COMMANDS = ["context", "probe"] as const
+export const COMMANDS = ["context", "probe", "revamp-order"] as const
 export type CommandName = (typeof COMMANDS)[number]
 
 export const isCommand = (value: string): value is CommandName => (COMMANDS as readonly string[]).includes(value)
@@ -22,6 +24,7 @@ export const USAGE = `Usage: npm run cli -- <command> [--port <n>] [--wait <seco
 Commands:
   context   Wait for openDAW, print get_context
   probe     Wait for openDAW, run a read-only script that lists the project's units
+  revamp-order  Measure the Revamp low-pass slope for order 0..3 in a throwaway project
 
 Options:
   --port    Port to listen on (default 8790, the port openDAW's Local Relay uses)
@@ -73,6 +76,30 @@ const run: Record<CommandName, (studio: Studio, deps: CommandDeps) => Promise<un
         await studio.beginTask("VibeMIDI: reading the project")
         return studio.runScript(probeScript())
     },
+    "revamp-order": async (studio, deps) => {
+        await studio.beginTask("VibeMIDI: measuring Revamp")
+        const result = await studio.runScript(revampOrderScript(), { timeoutMs: 120_000 }) as RevampOrderResult
+        for (const line of summarizeRevampOrder(result)) {deps.err(line)}
+        return result
+    },
+}
+
+/** One line per order: attenuation against the reference at each probe, and the slope over the top octave pair. */
+export const summarizeRevampOrder = (result: RevampOrderResult): string[] => {
+    const reference = result.runs.find(run => run.order === null)
+    if (reference === undefined) {return ["No reference run"]}
+    const { probes } = result
+    const lines = [`Revamp low-pass at ${result.cutoff} Hz, attenuation in dB at ${probes.join(", ")} Hz`]
+    for (const run of result.runs) {
+        if (run.order === null) {continue}
+        const attenuation = run.levels.map((level, i) => level - (reference.levels[i] ?? 0))
+        const last = probes.length - 1
+        const octaves = Math.log2((probes[last] ?? 1) / (probes[last - 1] ?? 1))
+        const slope = ((attenuation[last] ?? 0) - (attenuation[last - 1] ?? 0)) / octaves
+        lines.push(`  order ${run.order} (reads back ${run.band.order}, q ${run.band.q}): `
+            + `${attenuation.map(a => a.toFixed(1)).join(" ")}  -> ${slope.toFixed(1)} dB/oct`)
+    }
+    return lines
 }
 
 export const runCommand = async (command: CommandName, deps: CommandDeps): Promise<number> => {

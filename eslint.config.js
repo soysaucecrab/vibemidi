@@ -10,4 +10,10 @@ export default tseslint.config(
             "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
         },
     },
+    {
+        files: ["packages/*/test/**"],
+        rules: {
+            "@typescript-eslint/no-non-null-assertion": "off",
+        },
+    },
 )
