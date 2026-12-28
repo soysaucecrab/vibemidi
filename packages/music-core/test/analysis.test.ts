@@ -198,3 +198,17 @@ describe("song key", () => {
         expect(detectKey(minorSong, undefined, undefined, { profile: "krumhansl", bassWeight: 0 })!.ranking).toHaveLength(24)
     })
 })
+
+describe("key report", () => {
+    it("names the relative key and flags a close call", async () => {
+        const { keyReport, relativeKey } = await import("../src/index.ts")
+        expect(relativeKey({ tonic: 0, mode: "major" })).toEqual({ tonic: 9, mode: "minor" })
+        expect(relativeKey({ tonic: 9, mode: "minor" })).toEqual({ tonic: 0, mode: "major" })
+        const estimate = {
+            tonic: 0, mode: "major" as const, score: 0.8,
+            ranking: [{ tonic: 0, mode: "major" as const, score: 0.8 }, { tonic: 9, mode: "minor" as const, score: 0.75 }],
+        }
+        expect(keyReport(estimate)).toMatchObject({ relative: { tonic: 9, mode: "minor" }, ambiguous: true })
+        expect(keyReport({ ...estimate, ranking: [estimate.ranking[0]!, { tonic: 9, mode: "minor", score: 0.3 }] }).ambiguous).toBe(false)
+    })
+})
