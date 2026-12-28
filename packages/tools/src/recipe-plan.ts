@@ -207,6 +207,8 @@ export const planRecipe = (state: AutomationState, entry: VocabEntry, request: R
 export type MeasureOptions = {
     readonly toleranceDb?: number
     readonly floorDb?: number
+    /** Measure the edited track alone (default true): in a full mix, other tracks hide what changed */
+    readonly solo?: boolean
 }
 
 /**
@@ -230,5 +232,6 @@ export const planMeasure = (state: AutomationState, plan: RecipePlan, options: M
         segments: out,
         toleranceDb: options.toleranceDb ?? 0.5,
         floorDb: options.floorDb ?? -80,
+        solo: options.solo ?? true,
     }
 }

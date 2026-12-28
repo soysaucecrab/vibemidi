@@ -141,6 +141,8 @@ export type MeasurePlan = {
     readonly toleranceDb: number
     /** Bands quieter than this in both renders are not compared */
     readonly floorDb: number
+    /** Render only the edited unit (other instruments muted for the render), so other tracks do not hide the change */
+    readonly solo?: boolean
 }
 
 export type Levels = {
@@ -375,9 +377,13 @@ for (const lane of P.lanes) {
 const songDuration = project.duration
 const render = async () => {
     project.duration = P.measure.renderUntil
+    // solo by muting the other instruments, and put every mute back before anything is opened in the studio
+    const others = P.measure.solo ? project.audioUnits.filter(u => u.uuid !== unit.uuid && u.kind === "instrument" && !u.mute) : []
+    for (const other of others) {other.mute = true}
     try {
         return await project.mixdown({sampleRate: 48000})
     } finally {
+        for (const other of others) {other.mute = false}
         project.duration = songDuration
     }
 }

@@ -243,6 +243,18 @@ describe("shapeSound against a fake openDAW", () => {
         await server.stop()
     })
 
+    it("measures the edited track alone and unmutes the others before opening", async () => {
+        const muted: string[][] = []
+        const renderer: Renderer = (data, sampleRate) => {
+            muted.push(data.units.filter(u => u.mute === true).map(u => u.label))
+            return [new Float32Array(sampleRate)]
+        }
+        await connect(song(renderer))
+        await shapeSound(studio, { ...muffle, measure: true })
+        expect(muted).toEqual([["Pad"], ["Pad"]])
+        expect(project.data.units.map(u => u.mute ?? false)).toEqual([false, false])
+    })
+
     it("draws the curve on bars 5-8 only, as one undo step, and returns an inverse", async () => {
         await connect(song())
         const result = await shapeSound(studio, muffle)
