@@ -210,7 +210,7 @@ export type DemoSongResult =
 
 /**
  * Development fixture: makes sure the project has a mono "Lead" and a stereo (3-voice unison) "Stereo Lead"
- * arpeggio, so recipes have something to act on. Refuses unless every instrument in the project is such a fixture,
+ * arpeggio, a busy eighth-note "Bass", and section markers 1절 / 2절 / 후렴 at bars 1, 5 and 9. Refuses unless every instrument in the project is such a fixture,
  * so it never touches a real song.
  */
 export const demoSongScript = (bars = 12): StudioScript => script`
@@ -240,6 +240,26 @@ const add = (label, unison) => {
 }
 add("Lead", {})
 add("Stereo Lead", {unisonCount: 3, unisonDetune: 12, unisonStereo: 1})
+if (project.findAudioUnit("Bass") === null) {
+    const bass = project.addInstrumentUnit("Vaporisateur", {label: "Bass", volume: -6},
+        {cutoff: 1800, resonance: 0.2, attack: 0.002, decay: 0.3, sustain: 0.7, release: 0.1})
+    bass.instrument.oscillators[0].waveform = ClassicWaveform.saw
+    const roots = [33, 29, 36, 31]
+    const line = []
+    for (let bar = 0; bar < BARS; bar++) {
+        const root = roots[bar % roots.length]
+        for (let i = 0; i < 8; i++) {line.push({position: bar * PPQN.Bar + i * EIGHTH, duration: EIGHTH - 40, pitch: i % 4 === 3 ? root + 7 : root, velocity: 0.85})}
+    }
+    bass.noteTracks[0].addRegion({position: 0, duration: PPQN.Bar * BARS, label: FIXTURE}).addEvents(line)
+    created.push("Bass")
+}
+const sections = [[0, "1절"], [4, "2절"], [8, "후렴"]]
+for (const [bar, label] of sections) {
+    if (!project.markers.some(marker => marker.label === label)) {
+        project.addMarker({position: bar * PPQN.Bar, label})
+        created.push("marker " + label)
+    }
+}
 if (created.length > 0) {project.openInStudio()}
 return {created, units: project.audioUnits.map(unit => unit.label)}`
 

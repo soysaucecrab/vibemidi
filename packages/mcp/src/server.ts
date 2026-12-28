@@ -20,6 +20,7 @@ import {
 } from "@vibemidi/tools"
 import { z } from "zod"
 import { describeConnection, type StudioHost } from "./host.ts"
+import type { EditStore } from "./edit-store.ts"
 
 export const SERVER_NAME = "vibemidi"
 export const SERVER_VERSION = "0.0.0"
@@ -55,7 +56,7 @@ const failure = (message: string, extra?: unknown): CallToolResult => ({
     content: [{ type: "text", text: extra === undefined ? message : `${message}\n${JSON.stringify(extra, null, 2)}` }],
 })
 
-export type EditStore = Map<string, Edit>
+export type { EditStore } from "./edit-store.ts"
 
 export type McpServerOptions = {
     readonly edits?: EditStore
@@ -91,7 +92,7 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
     const findEdit = (id: string): Edit => {
         const edit = edits.get(id)
         if (edit === undefined) {
-            throw new EditError(`No edit ${id} in this session. Edits are kept until VibeMIDI restarts; openDAW's own undo still works.`)
+            throw new EditError(`No edit ${id}. VibeMIDI keeps the last 200 edits; openDAW's own undo still works.`)
         }
         return edit
     }
