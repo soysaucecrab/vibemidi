@@ -54,6 +54,7 @@ export type FakeProjectData = {
     tempoEvents: number
     units: FakeUnitData[]
     markers?: { uuid?: string; position: number; label: string }[]
+    loop?: { enabled: boolean; from: number; to: number }
 }
 
 /** Renders a project copy to audio. Gets the data so a test can make the sound depend on automation. */
@@ -314,6 +315,10 @@ const workingCopy = (studio: FakeProject): unknown => {
         },
         get duration() {return data.duration},
         set duration(value: number) {data.duration = value},
+        get loop() {
+            data.loop ??= { enabled: false, from: 0, to: 3840 * 4 }
+            return data.loop
+        },
         get tempoTrack() {return { enabled: data.tempoEvents > 0, events: new Array(data.tempoEvents).fill({}) }},
         get audioUnits() {return data.units.map(unitApi)},
         get markers() {

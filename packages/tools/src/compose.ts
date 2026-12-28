@@ -151,6 +151,7 @@ export const composeSection = async (studio: Studio, request: ComposeRequest): P
         }),
         markers: [{ position: from, label: section.name }],
         tempo: empty ? { bpm: blueprint.bpm, meter: blueprint.meter } : null,
+        loop: blueprint.loop === true && index === blueprint.sections.length - 1 ? { from: offset, to } : null,
     }
 
     const title = `VibeMIDI: compose ${section.name}`
@@ -181,7 +182,7 @@ export const composeSection = async (studio: Studio, request: ComposeRequest): P
             label: t.label, region: t.region, notes: t.notes, restore: t.replaced,
             automation: t.automation !== null && "region" in t.automation ? { region: t.automation.region, restore: t.automation.replaced } : null,
         })),
-        created: written.created, markers: written.markers, tempo: written.tempo, duration: written.duration,
+        created: written.created, markers: written.markers, tempo: written.tempo, duration: written.duration, loop: written.loop,
     }
     for (const t of written.tracks) {
         if (t.automation !== null && "skipped" in t.automation) {remarks.push(`${t.label}: no dynamics automation, ${t.automation.skipped}.`)}
@@ -192,6 +193,7 @@ export const composeSection = async (studio: Studio, request: ComposeRequest): P
         ops: [{ op: "piece.write", params: { regionLabel, from, to, tracks: trackNames } }],
         inverse: [{ op: "piece.revert", params: inverse }],
     }
+    if (spec.loop !== null) {remarks.push(`openDAW now loops bars ${startBar}-${check.toBar}.`)}
     return {
         section: check, written: true, edit,
         notes: Object.fromEntries(spec.tracks.map(t => [t.label, t.notes.length])),

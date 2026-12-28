@@ -73,7 +73,11 @@ export type PieceSpec = {
     readonly markers: readonly { readonly position: number; readonly label: string }[]
     /** Set the project's tempo and meter (only when composing into an empty project) */
     readonly tempo: { readonly bpm: number; readonly meter: readonly [number, number] } | null
+    /** Loop this span in openDAW (a looping piece, written with its last section) */
+    readonly loop: { readonly from: number; readonly to: number } | null
 }
+
+export type LoopState = { readonly enabled: boolean; readonly from: number; readonly to: number }
 
 export type SavedRegion = { readonly position: number; readonly duration: number; readonly label: string; readonly events: readonly PieceNote[] }
 export type SavedAutomation = { readonly position: number; readonly duration: number; readonly label: string; readonly events: readonly { readonly position: number; readonly value: number }[] }
@@ -95,6 +99,8 @@ export type WritePieceResult =
         readonly markers: readonly { readonly position: number; readonly label: string }[]
         readonly tempo: { readonly bpm: number; readonly meter: readonly [number, number] } | null
         readonly duration: number | null
+        /** The loop as it was, when this section set it */
+        readonly loop: LoopState | null
     }
     | { readonly written: false; readonly reason: "ambiguous" | "no-note-track" | "occupied"; readonly track: string; readonly region?: { readonly position: number; readonly duration: number; readonly label: string } }
 
@@ -172,6 +178,13 @@ for (const {t, unit: found, replace} of plans) {
     }
     tracks.push({label: t.label, region: region.uuid, notes: t.notes.length, replaced, automation})
 }
+let loop = null
+if (SPEC.loop !== null) {
+    loop = {enabled: project.loop.enabled, from: project.loop.from, to: project.loop.to}
+    project.loop.from = SPEC.loop.from
+    project.loop.to = SPEC.loop.to
+    project.loop.enabled = true
+}
 const markers = []
 for (const m of SPEC.markers) {
     if (!project.markers.some(x => x.position === m.position && x.label === m.label)) {
@@ -180,7 +193,7 @@ for (const m of SPEC.markers) {
     }
 }
 project.openInStudio()
-return {written: true, created, tracks, markers, tempo, duration}`
+return {written: true, created, tracks, markers, tempo, duration, loop}`
 
 export type PieceRegionRead = {
     readonly label: string
@@ -220,6 +233,7 @@ export type PieceInverse = {
     readonly markers: readonly { readonly position: number; readonly label: string }[]
     readonly tempo: { readonly bpm: number; readonly meter: readonly [number, number] } | null
     readonly duration: number | null
+    readonly loop: LoopState | null
 }
 
 export type RevertPieceResult = { readonly reverted: true } | { readonly reverted: false; readonly reason: "changed" | "missing"; readonly track: string }
@@ -272,5 +286,10 @@ if (INV.tempo !== null) {
     project.timeSignature = {numerator: INV.tempo.meter[0], denominator: INV.tempo.meter[1]}
 }
 if (INV.duration !== null) {project.duration = INV.duration}
+if (INV.loop !== null) {
+    project.loop.from = INV.loop.from
+    project.loop.to = INV.loop.to
+    project.loop.enabled = INV.loop.enabled
+}
 project.openInStudio()
 return {reverted: true}`

@@ -94,6 +94,16 @@ describe("composeSection", () => {
         await expect(composeSection(studio, { blueprint: { ...ORGAN, key: "X" }, section: 1 })).rejects.toThrow("Cannot read key")
     })
 
+    it("loops a looping piece in openDAW and gives the loop back on revert", async () => {
+        const loop: Blueprint = { ...ORGAN, key: "A minor", ensemble: "piano", loop: true,
+            sections: [{ name: "Loop", bars: 4, texture: "arpeggio", dynamic: 0.5, chords: ["Am", "F", "C", "E7"] }] }
+        const result = await composeSection(studio, { blueprint: loop, section: 1 })
+        expect(result.remarks).toContain("openDAW now loops bars 1-4.")
+        expect(project.data.loop).toEqual({ enabled: true, from: 0, to: 4 * BAR })
+        await revertEdit(studio, result.edit!)
+        expect(project.data.loop).toEqual({ enabled: false, from: 0, to: 4 * BAR })
+    })
+
     it("notices when openDAW silently drops the section", async () => {
         project.beforeOpen = () => project.userEdit(data => {data.name = "changed"})
         await expect(composeSection(studio, { blueprint: ORGAN, section: 1 })).rejects.toThrow("did not take the notes")

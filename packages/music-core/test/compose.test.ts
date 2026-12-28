@@ -123,6 +123,21 @@ describe("composePiece", () => {
     })
 })
 
+describe("loops", () => {
+    it("voices the opening from the closing chord and checks the seam", () => {
+        const loop: SectionPlan = { name: "Loop", bars: 4, texture: "chorale", dynamic: 0.5, chords: ["Am", "F", "C", "E7"] }
+        const looped = composePiece(piece([loop], { key: "A minor", loop: true }))
+        expect(looped.sections[0]!.report.passed).toBe(true)
+        expect(looped.advice).toEqual([])
+        // the seam has no parallels: last chord into the first
+        const notes = looped.sections[0]!.notes
+        const tail = notes.filter(n => n.start === 3 * 3840)
+        const head = notes.filter(n => n.start === 0).map(n => ({ ...n, start: n.start + 4 * 3840 }))
+        expect(checkParallels([...tail, ...head], [4, 4])).toEqual([])
+        expect(composePiece(piece([{ ...loop, chords: ["Am", "F", "E7", "Am"] }], { key: "A minor", loop: true })).advice[0]).toMatch(/ends on Am, the chord it starts with/)
+    })
+})
+
 describe("voicing errors", () => {
     it("say the section, bar and beat", () => {
         // a fixed slash bass that cannot avoid parallels under the melody: G-C-D over C-F/... in root position

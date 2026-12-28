@@ -41,6 +41,8 @@ export type Blueprint = {
     readonly bpm: number
     readonly ensemble: Ensemble
     readonly sections: readonly SectionPlan[]
+    /** Repeats seamlessly (games): the last chord leads back to the first, and openDAW loops the piece */
+    readonly loop?: boolean
 }
 
 export type ParsedSection = {
@@ -82,6 +84,7 @@ export const parseBlueprint = (blueprint: Blueprint, through?: number): ParsedBl
     if (!(blueprint.bpm >= 30 && blueprint.bpm <= 240)) {problems.push(`Tempo ${blueprint.bpm} must be between 30 and 240 BPM`)}
     if (!ENSEMBLES.includes(blueprint.ensemble)) {problems.push(`Unknown ensemble "${blueprint.ensemble}". Known: ${ENSEMBLES.join(", ")}`)}
     if (blueprint.sections.length === 0) {problems.push("There are no sections")}
+    if (blueprint.loop !== undefined && typeof blueprint.loop !== "boolean") {problems.push("loop must be true or false")}
     const barTicks = barLength(blueprint.meter)
     const sections: ParsedSection[] = []
     blueprint.sections.slice(0, through === undefined ? undefined : through + 1).forEach((plan, index) => {

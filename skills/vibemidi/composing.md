@@ -32,6 +32,7 @@
 - **Theme** (melody texture only): pitches between C4 and C6, lengths in quarter notes, `null` for a rest. It must fill the section exactly. Put chord tones on strong beats; move by step between them. A theme note a semitone from a chord tone on the beat (F over C major) fails the checks.
 - **Dynamic:** 0 soft to 1 full. Contrast matters more than the number: a quiet middle makes a loud ending.
 - **Ensembles:** `organ` (Manual I, Manual II, Pedal) or `piano` (RH, LH).
+- **Loop:** `"loop": true` for music that repeats (games, backgrounds). The opening is voiced from the closing chord, the seam is checked, and the last section sets openDAW's loop to the whole piece.
 
 ## Length
 
@@ -39,7 +40,7 @@ In 4/4, bars = seconds × BPM ÷ 240. At 76 BPM, 24 bars last about 76 seconds.
 
 | Use | Typical length | Notes |
 |---|---|---|
-| 게임 (반복) | 8-16 bars | A loop form; the last chord leads back to the first |
+| 게임 (반복) | 8-16 bars | A loop form with `"loop": true`; end on a chord that leads back to the first (often V) |
 | 영상 | to the scene length | Ask the length if unknown |
 | 감상 | 1-3 minutes | A form with an arc: quiet middle, full ending |
 | 연습 | 8-16 bars | Slower tempo, simple textures |

@@ -191,21 +191,19 @@ const themeAround = (section: ParsedSection, from: number, to: number) => {
     return { at: at?.pitch, before: before?.pitch }
 }
 
-/**
- * Composes the blueprint's sections in order, through section index `through` (all when omitted). Throws
- * BlueprintError for a bad plan and VoicingError when chords cannot be voiced; check failures are reported per section.
- */
-export const composePiece = (blueprint: Blueprint, through?: number): ComposedPiece => {
-    const parsed = parseBlueprint(blueprint, through)
-    const { ensemble, meter } = blueprint
+type Join = { readonly voicing: Voicing; readonly slot: Slot }
+
+/** One pass over the sections. `first` is what sounds before section 1 (the loop's last chord on later passes). */
+const composeSections = (parsed: ParsedBlueprint, last: number, first: Join | undefined): { sections: ComposedSection[]; end: Join | undefined; firstVoicing: Voicing | undefined } => {
+    const { ensemble, meter } = parsed.blueprint
     const tracks = ENSEMBLE_TRACKS[ensemble]
     const ranges = ensemble === "organ" ? ORGAN_CHORALE : PIANO_CHORALE
     const barTicks = barLength(meter)
     const sections: ComposedSection[] = []
     let start = 0, bar = 1
-    let previous: { voicing: Voicing; slot: Slot } | undefined
+    let previous = first
     let previousNotes: readonly ComposedNote[] = []
-    const last = through ?? parsed.sections.length - 1
+    let firstVoicing: Voicing | undefined
     for (const [index, section] of parsed.sections.entries()) {
         if (index > last) {break}
         const slotLength = barTicks / section.slotsPerBar
@@ -236,13 +234,12 @@ export const composePiece = (blueprint: Blueprint, through?: number): ComposedPi
             throw new VoicingError(`Section ${index + 1} "${section.plan.name}", ${where}: ${error.message}. `
                 + (section.plan.texture === "melody" ? "Change this chord, the theme note there, or give a slash bass." : "Change this chord or give a slash bass."), at)
         }
+        if (index === 0) {firstVoicing = voicings[0]}
         const notes = realize[section.plan.texture]({ ensemble, tracks, section, start, slotLength, voicings })
         const end = start + section.plan.bars * barTicks
         // check the section together with the last chord before it, so the join is checked too
         const join = previousNotes.filter(n => n.start + n.duration >= start - slotLength)
-        // inner voices may stay put, and stabs repeat their chord: only melodic lines are checked for being stuck
-        const stuckSkip = [`${tracks.rh}/A`, `${tracks.lh}/A`, `${tracks.lh}/T`, ...(section.plan.texture === "toccata" || section.plan.texture === "arpeggio" ? [tracks.lh ?? ""] : [])]
-        const report = runChecks([...join, ...notes], { meter, style: CHECK_STYLE[section.plan.texture], ranges: TRACK_RANGES, stuckSkip })
+        const report = runChecks([...join, ...notes], { meter, style: CHECK_STYLE[section.plan.texture], ranges: TRACK_RANGES, stuckSkip: stuckSkipFor(tracks, section.plan.texture) })
         const own = { ...report, issues: report.issues.filter(issue => issue.position >= start) }
         sections.push({
             name: section.plan.name, texture: section.plan.texture, fromBar: bar, toBar: bar + section.plan.bars - 1,
@@ -256,10 +253,57 @@ export const composePiece = (blueprint: Blueprint, through?: number): ComposedPi
         start = end
         bar += section.plan.bars
     }
+    return { sections, end: previous, firstVoicing }
+}
+
+/** Inner voices may stay put, and stabs repeat their chord: only melodic lines are checked for being stuck. */
+const stuckSkipFor = (tracks: Partial<Record<Part, string>>, texture: Texture): string[] =>
+    [`${tracks.rh}/A`, `${tracks.lh}/A`, `${tracks.lh}/T`, ...(texture === "toccata" || texture === "arpeggio" ? [tracks.lh ?? ""] : [])]
+
+const sameVoicing = (a: Voicing | undefined, b: Voicing | undefined) =>
+    a !== undefined && b !== undefined && a.S === b.S && a.A === b.A && a.T === b.T && a.B === b.B
+
+/**
+ * Composes the blueprint's sections in order, through section index `through` (all when omitted). Throws
+ * BlueprintError for a bad plan and VoicingError when chords cannot be voiced; check failures are reported per section.
+ * A looping blueprint is composed whole, with section 1 voiced from the last chord, so the seam joins like any other.
+ */
+export const composePiece = (blueprint: Blueprint, through?: number): ComposedPiece => {
+    const loop = blueprint.loop === true
+    const parsed = parseBlueprint(blueprint, loop ? undefined : through)
+    const all = parsed.sections.length - 1
+    let pass = composeSections(parsed, loop ? all : through ?? all, undefined)
+    if (loop) {
+        // voice the opening from the closing chord until the opening stops changing (it settles in a pass or two)
+        for (let i = 0; i < 4; i++) {
+            const next = composeSections(parsed, all, pass.end)
+            const settled = sameVoicing(next.firstVoicing, pass.firstVoicing)
+            pass = next
+            if (settled) {break}
+        }
+        // check across the seam: the last chord followed by the first, as if the piece started again
+        const lastSection = pass.sections.at(-1) as ComposedSection
+        const firstSection = pass.sections[0] as ComposedSection
+        const slot = (s: ComposedSection, i: number) => barLength(blueprint.meter) / (parsed.sections[i] as ParsedSection).slotsPerBar
+        const tail = lastSection.notes.filter(n => n.start + n.duration >= lastSection.end - slot(lastSection, all))
+        const head = firstSection.notes.filter(n => n.start < slot(firstSection, 0)).map(n => ({ ...n, start: n.start + lastSection.end }))
+        const seam = runChecks([...tail, ...head], { meter: blueprint.meter, style: CHECK_STYLE[firstSection.texture], stuckSkip: stuckSkipFor(ENSEMBLE_TRACKS[blueprint.ensemble], firstSection.texture) })
+        const issues = seam.issues.filter(i => i.position >= lastSection.end && i.check !== "stuck").map(i => ({ ...i, message: `Across the loop (back to bar 1): ${i.message}` }))
+        if (issues.length > 0) {
+            const report = { ...lastSection.report, issues: [...lastSection.report.issues, ...issues] }
+            pass.sections[all] = { ...lastSection, report: { ...report, passed: report.issues.every(i => i.severity !== "error") } }
+        }
+    }
+    const sections = pass.sections.slice(0, (through ?? all) + 1)
     const advice: string[] = []
     const lastChord = parsed.sections.at(-1)?.chords.at(-1)
-    if (through === undefined && lastChord !== undefined && lastChord.root !== parsed.key.tonic) {
+    const firstChord = parsed.sections[0]?.chords[0]
+    if (loop) {
+        if (through === undefined && lastChord !== undefined && firstChord !== undefined && lastChord.root === firstChord.root) {
+            advice.push(`The loop ends on ${lastChord.symbol}, the chord it starts with; a dominant at the end leads back more smoothly`)
+        }
+    } else if (through === undefined && lastChord !== undefined && lastChord.root !== parsed.key.tonic) {
         advice.push(`The piece ends on ${lastChord.symbol}, not on the tonic of ${parsed.key.name}`)
     }
-    return { parsed, tracks: Object.values(tracks), sections, advice }
+    return { parsed, tracks: Object.values(ENSEMBLE_TRACKS[blueprint.ensemble]), sections, advice }
 }

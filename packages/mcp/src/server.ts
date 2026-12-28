@@ -248,6 +248,7 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
         meter: z.tuple([z.number().int(), z.number().int()]).describe("[4, 4], [3, 4], [6, 8]"),
         bpm: z.number().min(30).max(240),
         ensemble: z.enum(ENSEMBLES),
+        loop: z.boolean().optional().describe("Repeats seamlessly (games): the seam is voiced and checked, and openDAW loops the piece"),
         sections: z.array(z.object({
             name: z.string().min(1).max(40).describe("Shown as a marker, e.g. Intro, A, Toccata"),
             bars: z.number().int().min(1).max(64),
