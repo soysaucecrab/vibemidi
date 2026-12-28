@@ -1,5 +1,6 @@
 export * from "./errors.ts"
 export * from "./focus.ts"
+export * from "./notes.ts"
 export * from "./automation.ts"
 export * from "./parameters.ts"
 export * from "./peer.ts"

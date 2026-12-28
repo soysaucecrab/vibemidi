@@ -1,4 +1,5 @@
 export * from "./focus.ts"
+export * from "./notes.ts"
 export * from "./shape-sound.ts"
 export {
     deviceLabels,

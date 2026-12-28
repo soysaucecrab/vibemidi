@@ -21,8 +21,16 @@ export type FakeRegionData = {
 }
 export type FakeTrackData = { uuid: string; targetUuid: string; parameter: string; regions: FakeRegionData[] }
 export type FakeEffectData = { uuid: string; key: string; label: string; enabled: boolean; props: Record<string, unknown> }
-export type FakeNoteData = { uuid: string; position: number; duration: number; pitch: number }
-export type FakeNoteRegionData = { uuid: string; position: number; duration: number; notes: FakeNoteData[] }
+export type FakeNoteData = { uuid: string; position: number; duration: number; pitch: number; velocity?: number }
+export type FakeNoteRegionData = {
+    uuid: string
+    position: number
+    duration: number
+    loopDuration: number
+    loopOffset: number
+    label: string
+    notes: FakeNoteData[]
+}
 export type FakeUnitData = {
     uuid: string
     kind: string
@@ -30,6 +38,8 @@ export type FakeUnitData = {
     effects: FakeEffectData[]
     valueTracks: FakeTrackData[]
     noteRegions: FakeNoteRegionData[]
+    /** Instrument key for instrument units, e.g. "Vaporisateur" */
+    instrumentKey?: string
 }
 export type FakeProjectData = {
     name: string
@@ -81,8 +91,14 @@ export class FakeProject {
     }
 
     /** Adds a note region with the given notes (positions relative to the region) to a unit. */
-    addNoteRegion(unit: FakeUnitData, position: number, duration: number, notes: Omit<FakeNoteData, "uuid">[] = []): FakeNoteRegionData {
-        const region: FakeNoteRegionData = { uuid: uuid(), position, duration, notes: notes.map(n => ({ ...n, uuid: uuid() })) }
+    addNoteRegion(
+        unit: FakeUnitData, position: number, duration: number, notes: Omit<FakeNoteData, "uuid">[] = [],
+        loop: { loopDuration?: number; loopOffset?: number; label?: string } = {},
+    ): FakeNoteRegionData {
+        const region: FakeNoteRegionData = {
+            uuid: uuid(), position, duration, loopDuration: loop.loopDuration ?? duration, loopOffset: loop.loopOffset ?? 0,
+            label: loop.label ?? "", notes: notes.map(n => ({ ...n, uuid: uuid() })),
+        }
         unit.noteRegions.push(region)
         return region
     }
@@ -150,7 +166,10 @@ const workingCopy = (studio: FakeProject): unknown => {
         get position() {return region.position},
         get duration() {return region.duration},
         get track() {return noteTrackApi(unit)},
-        get events() {return region.notes.map(note => ({ ...note }))},
+        get loopDuration() {return region.loopDuration},
+        get loopOffset() {return region.loopOffset},
+        get label() {return region.label},
+        get events() {return region.notes.map(note => ({ velocity: 0.8, ...note }))},
     })
     const trackApi = (unit: FakeUnitData, track: FakeTrackData) => ({
         get audioUnit() {return unitApi(unit)},
@@ -199,6 +218,7 @@ const workingCopy = (studio: FakeProject): unknown => {
         get audioEffects() {return unit.effects.map(e => effectApi(unit, e))},
         get valueTracks() {return unit.valueTracks.map(t => trackApi(unit, t))},
         get noteTracks() {return unit.noteRegions.length > 0 ? [noteTrackApi(unit)] : []},
+        get instrument() {return unit.instrumentKey === undefined ? undefined : { key: unit.instrumentKey }},
         audioTracks: [],
         addAudioEffect(key: string, props: Record<string, unknown> = {}) {
             const { label, enabled, ...rest } = props
