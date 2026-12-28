@@ -7,7 +7,7 @@
   "mcpServers": {
     "vibemidi": {
       "command": "node",
-      "args": ["--disable-warning=ExperimentalWarning", "${CLAUDE_PLUGIN_ROOT}/packages/mcp/src/main.ts"]
+      "args": ["--disable-warning=ExperimentalWarning", "${CLAUDE_PLUGIN_ROOT}/scripts/plugin-server.ts"]
     }
   }
 }

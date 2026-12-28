@@ -9,6 +9,7 @@
   - 스킬은 루트의 `skills/vibemidi`다.
   - `claude plugin validate .`를 통과했다. 경고는 아이콘이 없다는 것뿐이다.
   - `claude --plugin-dir <저장소>`로 세션에 올리자 서버가 연결됐고 도구 12개가 모두 보였다.
+- **플러그인 첫 실행**: 마켓플레이스 설치본은 `node_modules` 없는 저장소 사본이다. 그래서 MCP 서버를 `scripts/plugin-server.ts`로 띄운다. 이 스크립트는 의존성이 없으면 `npm install --omit=dev`를 한 번 돌리고 서버를 연다. 모든 출력은 stderr로 보낸다. `git archive`로 만든 새 사본에서 첫 실행 0.6초(캐시 설치), 두 번째 실행 0.13초에 도구 12개가 나왔다(`packages/mcp/test/plugin.test.ts`).
 - **README**: 명세 6.8이 요구하는 내용을 적었다. 곡 정보가 모델 회사로 전송된다는 점, 포트가 공식 릴레이와 겹친다는 점, openDAW와 관계없는 프로젝트라는 점이다.
 
 - **npm 패키지 빌드** (`npm run build` → `build/npm`, 2026-12-29)
@@ -31,8 +32,7 @@
    - Node는 `node_modules` 안의 `.ts`를 실행하지 않는다.
    - 플러그인을 마켓플레이스로 설치하면 `npm install`이 돌지 않는다.
    - `.mcpb`도 의존성을 따로 설치하지 않는다.
-   - 그래서 `packages/mcp/src/main.ts`를 의존성까지 포함한 JS 파일 하나(`dist/vibemidi-mcp.mjs`)로 묶어야 한다. 묶기 전까지 플러그인은 `npm install`을 마친 저장소 폴더에서만 동작한다.
-   - **제안:** 개발용 의존성으로 `esbuild`를 추가한다(약 10MB 내려받기).
+   - 플러그인은 첫 실행 때 의존성을 설치하는 방식으로, `.mcpb`는 의존성을 번들 안에 넣는 방식으로 풀었다(위). **번들러는 필요 없다.**
 2. **npm 게시.** 패키지 이름(명세 11.1의 이름 확인 포함), npm 계정, `npx`로 실행할 이름을 정해야 한다. 게시는 공개 작업이라 사용자가 직접 하거나 허락한다.
 3. **Claude Desktop 번들(.mcpb)** — 만들었다(위). 공개 배포만 남았다.
    - `manifest.json`의 형식: `manifest_version`, `name`, `version`, `description`, `author`, `server.type: "node"`, `entry_point`, `mcp_config.args: ["${__dirname}/dist/vibemidi-mcp.mjs"]`.
