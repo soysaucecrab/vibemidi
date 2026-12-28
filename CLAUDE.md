@@ -6,7 +6,7 @@ openDAW와 Claude 사이에 붙어, 말로 부탁하면 미디와 소리를 고�
 
 ## 지금 단계
 
-**M1 ("여기 먹먹하게", 명령줄).** M0은 2026-12-28에 끝났다. 단계가 끝나면 이 줄을 고친다. 완료 기준을 통과하기 전에 다음 단계 코드를 쓰지 않는다.
+**M2 (MCP 서버와 스킬).** M0과 M1은 2026-12-28에 끝났다. M2를 시작하기 전에 SPEC 11장의 2번(MCP SDK)을 사용자와 정한다. 단계가 끝나면 이 줄을 고친다. 완료 기준을 통과하기 전에 다음 단계 코드를 쓰지 않는다.
 
 ## 구조
 
@@ -39,7 +39,8 @@ TypeScript strict, ESM, npm workspaces, Vitest, MCP. 새 의존성은 이유를 
 npm test              전체 단위 테스트
 npm run typecheck
 npm run lint
-npm run cli -- <명령>  context: get_context 출력, probe: 읽기 전용 스크립트로 트랙 목록, revamp-order: Revamp 필터 기울기 측정(메모리 속 프로젝트)
+npm run cli -- <명령>  context, probe(읽기), muffle --track --from --to [--amount] [--no-measure], demo(빈 프로젝트에 Lead),
+                      revamp-order, automation-test, drop-test(실험)
 npm run mcp           MCP 서버를 stdio로 실행 (M2부터)
 ```
 
@@ -67,6 +68,9 @@ npm run mcp           MCP 서버를 stdio로 실행 (M2부터)
 - 자동화 값은 0~1. Revamp 주파수는 `ln(hz / 20) / ln(1000)`.
 - Revamp 로우/하이패스 `order` k는 12×(k+1) dB/oct이고, 차단 주파수에서 −3×(k+1)dB다. `Api.ts` 주석(6~24dB)은 틀렸다(실측).
 - 반복 구간이 꺼져 있어도 `loop.from`/`to`에는 값이 있다. `enabled`를 먼저 본다.
+- 자동화가 있는 파라미터는 구간 밖에서 가장 가까운 구간 끝 값을 유지한다. 구간은 양 끝을 쉬는 값으로 끝낸다. 장치 `enabled`는 자동화할 수 없다.
+- openDAW는 `run_script`를 동시에 실행하고, 그 사이 곡이 바뀌면 `openInStudio`를 조용히 버린다. `Studio`가 호출을 하나씩 보내고, 쓴 뒤에는 반드시 다시 읽는다.
+- 실제 openDAW 확인은 Chrome으로 직접 한다: opendaw.studio > 새 프로젝트 > Connect Agent > Local Relay > Connect, 그다음 `npm run cli -- demo`.
 - 파라미터당 자동화 트랙은 하나. 먼저 `valueTrack()`으로 찾는다.
 
 ## 일하는 방식

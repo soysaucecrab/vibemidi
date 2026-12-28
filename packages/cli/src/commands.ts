@@ -2,6 +2,9 @@ import { EditError, shapeSound } from "@vibemidi/tools"
 import {
     automationExperimentScript,
     demoSongScript,
+    dropTestDelayedScript,
+    dropTestReadScript,
+    dropTestUserScript,
     probeScript,
     revampOrderScript,
     Studio,
@@ -18,7 +21,7 @@ export const EXIT_FAILED = 1
 export const EXIT_TOOLS_CHANGED = 2
 export const EXIT_USAGE = 64
 
-export const COMMANDS = ["context", "probe", "muffle", "demo", "revamp-order", "automation-test"] as const
+export const COMMANDS = ["context", "probe", "muffle", "demo", "revamp-order", "automation-test", "drop-test"] as const
 export type CommandName = (typeof COMMANDS)[number]
 
 export const isCommand = (value: string): value is CommandName => (COMMANDS as readonly string[]).includes(value)
@@ -32,6 +35,7 @@ Commands:
   demo             Put a "Lead" arpeggio on an empty project (development fixture)
   revamp-order     Measure the Revamp low-pass slope for order 0..3 in a throwaway project
   automation-test  Measure automation outside its region in a throwaway project
+  drop-test        Check whether openDAW drops a script's change when the studio changed meanwhile (edits Lead: undo after)
 
 Options:
   --port    Port to listen on (default 8790, the port openDAW's Local Relay uses)
@@ -41,6 +45,9 @@ export type Output = {
     readonly out: (line: string) => void
     readonly err: (line: string) => void
 }
+
+/** Bands below this level count as silent (matches tools' default floor) */
+const SILENT_DB = -80
 
 export type MuffleOptions = {
     readonly track: string
@@ -106,13 +113,25 @@ const run: Record<CommandName, (studio: Studio, deps: CommandDeps) => Promise<un
         deps.err(`Muffled ${options.track} bars ${options.fromBar}-${options.toBar}: low-pass at ${Math.round(result.cutoffHz)} Hz `
             + `(amount ${result.amount}), ${result.regions.length} automation region(s). One undo in openDAW removes it.`)
         for (const segment of result.measurement ?? []) {
-            const delta = segment.after.bandsDb && segment.before.bandsDb
-                ? segment.after.bandsDb.map((level, i) => (level - (segment.before.bandsDb?.[i] ?? 0)).toFixed(1)).join(" ")
-                : "silent"
+            const { before, after } = segment
+            const delta = before.bandsDb === null || after.bandsDb === null ? "no audio" : after.bandsDb.map((level, i) => {
+                const was = before.bandsDb?.[i] ?? -Infinity
+                return Math.max(level, was) < SILENT_DB ? "--" : (level - was).toFixed(1)
+            }).join(" ")
             deps.err(`  ${segment.name.padEnd(6)} ${segment.guard ? "(must not change)" : "(requested)      "} band change dB: ${delta}`)
         }
         for (const note of result.notes) {deps.err(`  note: ${note}`)}
         return result
+    },
+    "drop-test": async (studio, deps) => {
+        const before = await studio.runScript(dropTestReadScript("Lead"))
+        const a = studio.runScript(dropTestDelayedScript("Lead", -20, 1500))
+        await new Promise(resolve => setTimeout(resolve, 300))
+        const b = await studio.runScript(dropTestUserScript("Lead"))
+        const resultA = await a
+        const after = await studio.runScript(dropTestReadScript("Lead"))
+        deps.err(`before ${JSON.stringify(before)}; B (user) ${JSON.stringify(b)}; A (delayed) ${JSON.stringify(resultA)}; after ${JSON.stringify(after)}`)
+        return { before, b, a: resultA, after }
     },
     demo: async studio => {
         await studio.beginTask("VibeMIDI: demo song")

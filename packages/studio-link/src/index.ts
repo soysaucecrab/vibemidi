@@ -4,6 +4,9 @@ export * from "./protocol.ts"
 export {
     automationExperimentScript,
     demoSongScript,
+    dropTestDelayedScript,
+    dropTestReadScript,
+    dropTestUserScript,
     probeScript,
     revampOrderScript,
     type AutomationExperimentResult,

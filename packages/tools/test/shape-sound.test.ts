@@ -4,6 +4,7 @@ import { FakeProject, FakeStudio, type FakeProjectData, type Renderer } from "@v
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import {
     EditError,
+    measurementNotes,
     planMeasure,
     planSweep,
     revampFrequency,
@@ -112,6 +113,23 @@ describe("planMeasure", () => {
     })
 })
 
+describe("measurementNotes", () => {
+    const levels = (bandsDb: number[] | null) => ({ seconds: 1, rmsDb: null, peakDb: null, bandsDb })
+    const segment = (name: string, guard: boolean, bands: number[] | null) =>
+        ({ name, from: 0, to: 1, guard, before: levels(bands), after: levels(bands) })
+
+    it("flags silent segments and keeps quiet about audible ones", () => {
+        expect(measurementNotes([
+            segment("before", true, [-120, -130, -140, -150]),
+            segment("inside", false, null),
+            segment("after", true, [-30, -120, -140, -150]),
+        ], -80)).toEqual([
+            'Could not check "before": the song is silent there.',
+            "The requested range is silent, so the change cannot be heard or measured there.",
+        ])
+    })
+})
+
 describe("shapeSound against a fake openDAW", () => {
     let server: StudioServer
     let fake: FakeStudio
@@ -196,6 +214,13 @@ describe("shapeSound against a fake openDAW", () => {
         await expect(shapeSound(studio, { ...muffle, measure: true })).rejects.toBeInstanceOf(SilentFailureError)
         expect(lead().effects).toEqual([])
         expect(fake.task).toBeNull()
+    })
+
+    it("says it could not check anything when the song is silent", async () => {
+        await connect(song())
+        const result = await shapeSound(studio, { ...muffle, measure: true })
+        expect(result.notes).toContain('Could not check "before": the song is silent there.')
+        expect(result.notes).toContain("The requested range is silent, so the change cannot be heard or measured there.")
     })
 
     it("does not apply when the sound outside the range changes", async () => {

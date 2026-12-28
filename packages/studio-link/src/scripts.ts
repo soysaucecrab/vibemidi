@@ -234,6 +234,35 @@ lead.noteTracks[0].addRegion({position: 0, duration: PPQN.Bar * BARS, label: "Vi
 project.openInStudio()
 return {created: true, unit: lead.label, bars: BARS, notes: notes.length}`
 
+/**
+ * Experiment, part A: takes a copy, waits, changes the unit's volume, then calls openInStudio. Run part B while A
+ * waits to see whether openDAW drops A silently (SPEC 3.3-3). Changes the open project: undo afterwards.
+ */
+export const dropTestDelayedScript = (unitLabel: string, volume: number, waitMs: number): StudioScript => script`
+const project = await openDAW.getProject()
+const unit = project.findAudioUnit(${unitLabel})
+if (unit === null) {return {error: "unit not found"}}
+const before = unit.volume
+await new Promise(resolve => setTimeout(resolve, ${waitMs}))
+unit.volume = ${volume}
+project.openInStudio()
+return {part: "A", volumeBefore: before, volumeSet: unit.volume}`
+
+/** Experiment, part B: stands in for the user, toggling the unit's mute while part A waits. */
+export const dropTestUserScript = (unitLabel: string): StudioScript => script`
+const project = await openDAW.getProject()
+const unit = project.findAudioUnit(${unitLabel})
+if (unit === null) {return {error: "unit not found"}}
+unit.mute = !unit.mute
+project.openInStudio()
+return {part: "B", mute: unit.mute}`
+
+/** Experiment, read-back: the unit's volume and mute as the studio has them now. */
+export const dropTestReadScript = (unitLabel: string): StudioScript => script`
+const project = await openDAW.getProject()
+const unit = project.findAudioUnit(${unitLabel})
+return unit === null ? {error: "unit not found"} : {volume: unit.volume, mute: unit.mute}`
+
 /** Read-only: project summary. Does not call openInStudio, so it changes nothing. */
 export const probeScript = (): StudioScript => script`
 const project = await openDAW.getProject()

@@ -61,16 +61,22 @@ export const parseScriptResult = (text: string): unknown => {
     }
 }
 
-/** Typed access to openDAW's five tools. */
+/**
+ * Typed access to openDAW's five tools. Calls go out one at a time: openDAW runs scripts concurrently, and a
+ * script's openInStudio is dropped when another script changed the project meanwhile (docs/findings.md).
+ */
 export class Studio {
     readonly #caller: ToolCaller
+    #queue: Promise<unknown> = Promise.resolve()
 
     constructor(caller: ToolCaller) {
         this.#caller = caller
     }
 
     async #ok(name: string, args: Readonly<Record<string, unknown>>, options?: CallOptions): Promise<string> {
-        const result: ToolResult = await this.#caller.call(name, args, options)
+        const turn = this.#queue.then(() => this.#caller.call(name, args, options))
+        this.#queue = turn.catch(() => undefined)
+        const result: ToolResult = await turn
         if (result.isError) {throw new ToolError(name, result.text)}
         return result.text
     }

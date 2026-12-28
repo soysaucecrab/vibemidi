@@ -118,6 +118,32 @@ describe("Studio", () => {
         await expect(studio.runScript(probeScript())).rejects.toBeInstanceOf(UserCancelledError)
     })
 
+    it("sends one call at a time, even when asked concurrently", async () => {
+        const log: string[] = []
+        await setup({
+            runScript: async code => {
+                log.push(`start ${code}`)
+                await new Promise(resolve => setTimeout(resolve, 30))
+                log.push(`end ${code}`)
+                return { text: JSON.stringify(code), isError: false }
+            },
+        })
+        const [a, b] = await Promise.all([
+            studio.runScript({ code: "1" } as Parameters<Studio["runScript"]>[0]),
+            studio.runScript({ code: "2" } as Parameters<Studio["runScript"]>[0]),
+        ])
+        expect([a, b]).toEqual(["1", "2"])
+        expect(log).toEqual(["start 1", "end 1", "start 2", "end 2"])
+    })
+
+    it("keeps the queue going after a failed call", async () => {
+        await setup({ runScript: code => ({ text: code === "bad" ? "Error" : "\"fine\"", isError: code === "bad" }) })
+        const bad = studio.runScript({ code: "bad" } as Parameters<Studio["runScript"]>[0])
+        const good = studio.runScript({ code: "good" } as Parameters<Studio["runScript"]>[0])
+        await expect(bad).rejects.toBeInstanceOf(ToolError)
+        expect(await good).toBe("fine")
+    })
+
     it("reads an API part", async () => {
         await setup({ apiParts: ["rules", "types"] })
         expect(await studio.getApi(2)).toBe("Part 2 of 2\n\ntypes")

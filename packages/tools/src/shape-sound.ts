@@ -100,6 +100,18 @@ const refusal = (result: Extract<ApplyLaneResult, { applied: false }>): EditErro
     }
 }
 
+const audible = (levels: readonly number[] | null, floorDb: number): boolean =>
+    levels !== null && levels.some(level => level >= floorDb)
+
+/** Silence proves nothing: say so instead of letting 0 dB of change look like a pass. */
+export const measurementNotes = (measurement: readonly SegmentMeasurement[], floorDb: number): string[] =>
+    measurement.flatMap(segment => {
+        if (audible(segment.before.bandsDb, floorDb) || audible(segment.after.bandsDb, floorDb)) {return []}
+        return [segment.guard
+            ? `Could not check "${segment.name}": the song is silent there.`
+            : "The requested range is silent, so the change cannot be heard or measured there."]
+    })
+
 /** Ends whatever task a previous read opened, so the change becomes its own undo step. */
 const withTask = async <T>(studio: Studio, title: string, work: () => Promise<T>): Promise<T> => {
     await studio.endTask()
@@ -191,6 +203,7 @@ export const shapeSound = async (studio: Studio, request: ShapeSoundRequest): Pr
                 },
             }],
         }
+        if (measure !== null && result.measurement !== null) {notes.push(...measurementNotes(result.measurement, measure.floorDb))}
         return { edit, cutoffHz: plan.cutoffHz, amount, regions: snapshots, measurement: result.measurement, notes }
     })
 }
