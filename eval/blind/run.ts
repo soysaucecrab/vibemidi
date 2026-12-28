@@ -201,8 +201,16 @@ const runClaude = async (condition: Condition, prompt: string): Promise<RunLog> 
 
 // ---- main ----
 
+// X/Y are assigned only after all takes exist, balanced (half the tasks each way) and never printed: see shuffle()
 const keyPath = join(OUT, "answer-key.json")
-const answerKey: Record<string, { X: Condition; Y: Condition }> = existsSync(keyPath) ? JSON.parse(readFileSync(keyPath, "utf8")) : {}
+const shuffle = () => {
+    if (existsSync(keyPath)) {return}
+    const ids = TASKS.map(t => t.id)
+    const xIsVibemidi = new Set<string>()
+    while (xIsVibemidi.size < Math.floor(ids.length / 2)) {xIsVibemidi.add(ids[randomInt(ids.length)] as string)}
+    const key = Object.fromEntries(ids.map(id => [id, xIsVibemidi.has(id) ? { X: "vibemidi", Y: "baseline" } : { X: "baseline", Y: "vibemidi" }]))
+    writeFileSync(keyPath, JSON.stringify(key, null, 2), { mode: 0o600 })
+}
 const only = new Set(process.argv.slice(2))
 const runsPath = join(LOGS, "runs.json")
 const runs: Record<string, unknown> = existsSync(runsPath) ? JSON.parse(readFileSync(runsPath, "utf8")) : {}
@@ -211,10 +219,6 @@ for (const task of TASKS.filter(t => only.size === 0 || only.has(t.id))) {
     const song = SONGS.find(s => s.id === task.song)
     if (song === undefined) {throw new Error(`No song ${task.song}`)}
     const spec = buildSong(song)
-    if (answerKey[task.id] === undefined) {
-        answerKey[task.id] = randomInt(2) === 0 ? { X: "vibemidi", Y: "baseline" } : { X: "baseline", Y: "vibemidi" }
-        writeFileSync(keyPath, JSON.stringify(answerKey, null, 2))
-    }
     const originalPath = join(AUDIO, `song-${song.id}-original.wav`)
     const before = await load(spec)
     const original = existsSync(originalPath) ? new Uint8Array(readFileSync(originalPath)) : await render(originalPath, spec.bpm)
@@ -238,4 +242,5 @@ for (const task of TASKS.filter(t => only.size === 0 || only.has(t.id))) {
 }
 await load(buildSong(SONGS[0] as SongDef))
 peer.close()
+if (TASKS.every(t => (["vibemidi", "baseline"] as const).every(c => existsSync(join(AUDIO, `${t.id}-${c}.wav`))))) {shuffle()}
 log("done")

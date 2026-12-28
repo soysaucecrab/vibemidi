@@ -19,7 +19,7 @@ node --disable-warning=ExperimentalWarning eval/blind/sheet.ts      # out/kit/ �
 
 - `out/audio/`: 원본 WAV (원곡, 과제별 두 방식)
 - `out/log/runs.json`: 실행 기록. 모델, 비용, 부른 도구, 마지막 답, 트랙별 바뀐 노트 수(요청 구간 안/밖), 마디별 원곡 대비 차이(dB)
-- `out/answer-key.json`: 과제별 X/Y가 어느 방식인지. **평가자에게 보내지 않는다**
+- `out/answer-key.json`: 과제별 X/Y가 어느 방식인지. 모든 결과가 생긴 뒤 한 번 정하고(과제 절반씩 반대로), 화면에 출력하지 않는다. **평가자에게 보내지 않고, 직접 평가할 사람은 열어 보지 않는다**
 - `out/kit/`: 평가자에게 보낼 폴더 (`index.html`과 MP3). 압축해서 보내고, 받은 사람은 `index.html`을 브라우저로 연다
 
 ## 집계
