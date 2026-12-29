@@ -12,6 +12,7 @@ import {
     splice,
     type Curve,
     type Meter,
+    type Move,
     type Point,
     type VocabEntry,
 } from "@vibemidi/music-core"
@@ -40,11 +41,64 @@ export const deviceLabels = (entry: VocabEntry): string[] => {
     return devices.map(device => devices.length === 1 ? `VibeMIDI ${entry.title}` : `VibeMIDI ${entry.title} (${device.key})`)
 }
 
-export const recipeRefs = (entry: VocabEntry): { devices: DeviceRef[]; lanes: LaneRef[] } => {
-    const labels = deviceLabels(entry)
+/** A device the plan uses: on the unit, a Composite entry, or a device inside an entry. */
+export type PlanDevice = {
+    readonly key: string
+    readonly label: string
+    readonly props: Readonly<Record<string, unknown>>
+    readonly ref: DeviceRef
+    readonly entries?: number
+    readonly within?: { readonly device: number; readonly entry: number }
+    readonly entryOf?: { readonly device: number; readonly index: number }
+}
+
+/** A lane the plan writes: the recipe's moves, and for a switch recipe the two mute steps first. */
+export type PlanMove = Move & {
+    /** Parameter table key: the device key, or "CompositeEntry" */
+    readonly key: string
+    /** Overrides the recipe's ramp: 0 is a step */
+    readonly fade?: number
+}
+
+/**
+ * The devices and lanes a recipe needs. A switch recipe becomes a Composite with a clean entry and an effect entry
+ * holding the recipe's devices, plus mute lanes that swap the two inside the range.
+ */
+export const expandRecipe = (entry: VocabEntry): { devices: PlanDevice[]; moves: PlanMove[] } => {
+    const { recipe } = entry
+    if (recipe.switch !== true) {
+        const labels = deviceLabels(entry)
+        return {
+            devices: recipe.devices.map((device, i) => ({ key: device.key, label: labels[i] as string, props: device.props, ref: { key: device.key, label: labels[i] as string } })),
+            moves: recipe.moves.map(move => ({ ...move, key: recipe.devices[move.device]?.key as string })),
+        }
+    }
+    const label = `VibeMIDI ${entry.title}`
+    const entryDevice = (index: number): PlanDevice => ({ key: "Entry", label, props: {}, ref: { key: "Entry", label, entry: index }, entryOf: { device: 0, index } })
+    const mute = (device: number, rest: number): PlanMove => ({ device, parameter: "mute", key: "CompositeEntry", rest, atAmount0: 1 - rest, atAmount1: 1 - rest, scale: "linear", fade: 0 })
     return {
-        devices: entry.recipe.devices.map((device, i) => ({ key: device.key, label: labels[i] as string })),
-        lanes: entry.recipe.moves.map(move => ({ device: move.device, parameter: move.parameter })),
+        devices: [
+            { key: "Composite", label, props: { label }, ref: { key: "Composite", label }, entries: 2 },
+            entryDevice(0),
+            entryDevice(1),
+            ...recipe.devices.map(device => {
+                const inner = `${label} (${device.key})`
+                return { key: device.key, label: inner, props: device.props, ref: { key: device.key, label: inner, within: { label, entry: 1 } }, within: { device: 0, entry: 1 } }
+            }),
+        ],
+        moves: [
+            mute(1, 0), // clean plays outside, mutes inside
+            mute(2, 1), // effect mutes outside, plays inside
+            ...recipe.moves.map(move => ({ ...move, device: move.device + 3, key: recipe.devices[move.device]?.key as string })),
+        ],
+    }
+}
+
+export const recipeRefs = (entry: VocabEntry): { devices: DeviceRef[]; lanes: LaneRef[] } => {
+    const { devices, moves } = expandRecipe(entry)
+    return {
+        devices: devices.map(device => device.ref),
+        lanes: moves.map(move => ({ device: move.device, parameter: move.parameter })),
     }
 }
 
@@ -128,18 +182,19 @@ export const planRecipe = (state: AutomationState, entry: VocabEntry, request: R
     const label = `VibeMIDI ${entry.id}`
     const lanes: (LanePlan & { from: number; to: number })[] = []
     const changes: Change[] = []
-    recipe.moves.forEach((move, i) => {
-        const key = recipe.devices[move.device]?.key as string
+    expandRecipe(entry).moves.forEach((move, i) => {
+        const { key } = move
         const spec = parameterSpec(key, move.parameter)
         if (spec === null) {throw new PlanError(`Recipe ${entry.id}: ${key} ${move.parameter} is not a known automatable parameter`)}
-        if (spec.neutral !== undefined && spec.neutral !== move.rest) {
+        // a switch recipe's effect entry is muted outside the range, so its lanes need not rest at neutral
+        if (spec.neutral !== undefined && spec.neutral !== move.rest && recipe.switch !== true) {
             throw new PlanError(`Recipe ${entry.id}: ${key} ${move.parameter} must rest at ${spec.neutral}, not ${move.rest}`)
         }
         const physical = moveValue(move, request.amount)
         const rest = toAutomation(spec.mapping, move.rest)
         const value = toAutomation(spec.mapping, physical)
-        lanes.push(planLane(state.lanes[i]?.regions ?? [], { range, fade, rest, value, label }))
-        changes.push({ device: key, parameter: move.parameter, unit: spec.unit, rest: move.rest, value: fromAutomation(spec.mapping, value) })
+        lanes.push(planLane(state.lanes[i]?.regions ?? [], { range, fade: move.fade ?? fade, rest, value, label }))
+        if (key !== "CompositeEntry") {changes.push({ device: key, parameter: move.parameter, unit: spec.unit, rest: move.rest, value: fromAutomation(spec.mapping, value) })}
     })
     return {
         range,
@@ -152,6 +207,8 @@ export const planRecipe = (state: AutomationState, entry: VocabEntry, request: R
 export type MeasureOptions = {
     readonly toleranceDb?: number
     readonly floorDb?: number
+    /** Measure the edited track alone (default true): in a full mix, other tracks hide what changed */
+    readonly solo?: boolean
 }
 
 /**
@@ -175,5 +232,6 @@ export const planMeasure = (state: AutomationState, plan: RecipePlan, options: M
         segments: out,
         toleranceDb: options.toleranceDb ?? 0.5,
         floorDb: options.floorDb ?? -80,
+        solo: options.solo ?? true,
     }
 }

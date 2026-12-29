@@ -11,6 +11,7 @@ export * from "./peer.ts"
 export * from "./protocol.ts"
 export {
     automationExperimentScript,
+    compositeSwitchExperimentScript,
     demoSongScript,
     dropTestDelayedScript,
     dropTestReadScript,

@@ -20,7 +20,8 @@ export type FakeRegionData = {
     events: FakeEventData[]
 }
 export type FakeTrackData = { uuid: string; targetUuid: string; parameter: string; regions: FakeRegionData[] }
-export type FakeEffectData = { uuid: string; key: string; label: string; enabled: boolean; props: Record<string, unknown> }
+export type FakeEntryData = { uuid: string; mute: boolean; effects: FakeEffectData[] }
+export type FakeEffectData = { uuid: string; key: string; label: string; enabled: boolean; props: Record<string, unknown>; entries?: FakeEntryData[] }
 export type FakeNoteData = { uuid: string; position: number; duration: number; pitch: number; velocity?: number; cents?: number; playCount?: number }
 export type FakeNoteRegionData = {
     uuid: string
@@ -133,7 +134,13 @@ const workingCopy = (studio: FakeProject): unknown => {
     const byUuid = (id: string): unknown => {
         for (const unit of data.units) {
             if (unit.uuid === id) {return unitApi(unit)}
-            for (const effect of unit.effects) {if (effect.uuid === id) {return effectApi(unit, effect)}}
+            for (const effect of unit.effects) {
+                if (effect.uuid === id) {return effectApi(unit, effect)}
+                for (const entry of effect.entries ?? []) {
+                    if (entry.uuid === id) {return entryApi(unit, effect, entry)}
+                    for (const inner of entry.effects) {if (inner.uuid === id) {return effectApi(unit, inner, entry)}}
+                }
+            }
         for (const region of unit.noteRegions) {if (region.uuid === id) {return noteRegionApi(unit, region)}}
             for (const track of unit.valueTracks) {
                 if (track.uuid === id) {return trackApi(unit, track)}
@@ -220,8 +227,7 @@ const workingCopy = (studio: FakeProject): unknown => {
         get parameter() {return track.parameter},
         get target() {
             if (track.targetUuid === unit.uuid) {return unitApi(unit)}
-            const effect = unit.effects.find(e => e.uuid === track.targetUuid)
-            return effect ? effectApi(unit, effect) : null
+            return targetOf(unit, track.targetUuid)?.api ?? null
         },
         get regions() {
             return [...track.regions].sort((a, b) => a.position - b.position).map(r => regionApi(unit, track, r))
@@ -242,7 +248,26 @@ const workingCopy = (studio: FakeProject): unknown => {
         },
         remove() {unit.valueTracks = unit.valueTracks.filter(t => t !== track)},
     })
-    const effectApi = (unit: FakeUnitData, effect: FakeEffectData) => ({
+    /** Every uuid inside an effect (itself, its entries, their effects) */
+    const insideOf = (effect: FakeEffectData): string[] =>
+        [effect.uuid, ...(effect.entries ?? []).flatMap(entry => [entry.uuid, ...entry.effects.flatMap(insideOf)])]
+    const newEffect = (key: string, props: Record<string, unknown>): FakeEffectData => {
+        const { label, enabled, ...rest } = props
+        return { uuid: uuid(), key, label: typeof label === "string" ? label : key, enabled: enabled !== false, props: rest, ...(key === "Composite" ? { entries: [] } : {}) }
+    }
+    const entryApi = (unit: FakeUnitData, composite: FakeEffectData, entry: FakeEntryData): unknown => ({
+        get uuid() {return entry.uuid},
+        get mute() {return entry.mute},
+        set mute(value: boolean) {entry.mute = value},
+        get composite() {return effectApi(unit, composite)},
+        get audioEffects() {return entry.effects.map(e => effectApi(unit, e, entry))},
+        addAudioEffect(key: string, props: Record<string, unknown> = {}) {
+            const effect = newEffect(key, props)
+            entry.effects.push(effect)
+            return effectApi(unit, effect, entry)
+        },
+    })
+    const effectApi = (unit: FakeUnitData, effect: FakeEffectData, parent?: FakeEntryData): unknown => ({
         get uuid() {return effect.uuid},
         get key() {return effect.key},
         get label() {return effect.label},
@@ -250,11 +275,30 @@ const workingCopy = (studio: FakeProject): unknown => {
         set enabled(value: boolean) {effect.enabled = value},
         get props() {return effect.props},
         get audioUnit() {return unitApi(unit)},
+        get entries() {return (effect.entries ?? []).map(entry => entryApi(unit, effect, entry))},
+        addEntry(props: { mute?: boolean } = {}) {
+            if (effect.entries === undefined) {throw new Error("Not a Composite")}
+            const entry: FakeEntryData = { uuid: uuid(), mute: props.mute ?? false, effects: [] }
+            effect.entries.push(entry)
+            return entryApi(unit, effect, entry)
+        },
         remove() {
-            unit.effects = unit.effects.filter(e => e !== effect)
-            unit.valueTracks = unit.valueTracks.filter(t => t.targetUuid !== effect.uuid)
+            const ids = insideOf(effect)
+            if (parent === undefined) {unit.effects = unit.effects.filter(e => e !== effect)} else {parent.effects = parent.effects.filter(e => e !== effect)}
+            unit.valueTracks = unit.valueTracks.filter(t => !ids.includes(t.targetUuid))
         },
     })
+    /** What a value track may target on a unit: an effect, a Composite entry, or an effect inside one */
+    const targetOf = (unit: FakeUnitData, id: string): { key: string; api: unknown } | null => {
+        for (const effect of unit.effects) {
+            if (effect.uuid === id) {return { key: effect.key, api: effectApi(unit, effect) }}
+            for (const entry of effect.entries ?? []) {
+                if (entry.uuid === id) {return { key: "CompositeEntry", api: entryApi(unit, effect, entry) }}
+                for (const inner of entry.effects) {if (inner.uuid === id) {return { key: inner.key, api: effectApi(unit, inner, entry) }}}
+            }
+        }
+        return null
+    }
     const unitApi = (unit: FakeUnitData) => ({
         get uuid() {return unit.uuid},
         get kind() {return unit.kind},
@@ -275,11 +319,7 @@ const workingCopy = (studio: FakeProject): unknown => {
         remove() {data.units = data.units.filter(u => u !== unit)},
         audioTracks: [],
         addAudioEffect(key: string, props: Record<string, unknown> = {}) {
-            const { label, enabled, ...rest } = props
-            const effect: FakeEffectData = {
-                uuid: uuid(), key, label: typeof label === "string" ? label : key,
-                enabled: enabled !== false, props: rest,
-            }
+            const effect = newEffect(key, props)
             unit.effects.push(effect)
             return effectApi(unit, effect)
         },
@@ -288,8 +328,7 @@ const workingCopy = (studio: FakeProject): unknown => {
             return track ? trackApi(unit, track) : null
         },
         addValueTrack(target: { uuid: string }, parameter: string) {
-            const effect = unit.effects.find(e => e.uuid === target.uuid)
-            const key = target.uuid === unit.uuid ? "AudioUnit" : effect?.key
+            const key = target.uuid === unit.uuid ? "AudioUnit" : targetOf(unit, target.uuid)?.key
             if (key === undefined || parameterSpec(key, parameter) === null) {
                 throw new RangeError(`'${parameter}' cannot be automated`)
             }

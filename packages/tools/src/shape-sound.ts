@@ -22,7 +22,7 @@ import {
     type PieceInverse,
     type Violation,
 } from "@vibemidi/studio-link"
-import { deviceLabels, planMeasure, planRecipe, PlanError, recipeRefs, type Change, type MeasureOptions } from "./recipe-plan.ts"
+import { expandRecipe, planMeasure, planRecipe, PlanError, recipeRefs, type Change, type MeasureOptions } from "./recipe-plan.ts"
 
 export type Op =
     | { readonly op: "automation.apply"; readonly params: Omit<ApplyAutomationParams, "measure"> }
@@ -224,15 +224,18 @@ export const shapeSound = async (studio: Studio, request: ShapeSoundRequest): Pr
     const notes: string[] = []
     const measure = request.measure === false ? null : planMeasure(state, plan, request.measureOptions)
     if (request.measure !== false && measure === null) {notes.push("Tempo changes in the song: skipped the before/after measurement.")}
-    const labels = deviceLabels(entry)
+    const expanded = expandRecipe(entry)
     const applyParams: Omit<ApplyAutomationParams, "measure"> = {
         unitUuid: state.unit.uuid,
-        devices: entry.recipe.devices.map((device, i) => ({
+        devices: expanded.devices.map((device, i) => ({
             uuid: state.devices[i]?.state?.uuid ?? null,
             key: device.key,
-            props: creationProps(device.key, { ...device.props, label: labels[i] }),
+            props: device.key === "Composite" || device.key === "Entry" ? device.props : creationProps(device.key, { ...device.props, label: device.label }),
+            ...(device.entries === undefined ? {} : { entries: device.entries }),
+            ...(device.within === undefined ? {} : { within: device.within }),
+            ...(device.entryOf === undefined ? {} : { entryOf: device.entryOf }),
         })),
-        lanes: entry.recipe.moves.map((move, i) => ({
+        lanes: expanded.moves.map((move, i) => ({
             device: move.device,
             parameter: move.parameter,
             trackUuid: state.lanes[i]?.trackUuid ?? null,
@@ -287,7 +290,8 @@ export const shapeSound = async (studio: Studio, request: ShapeSoundRequest): Pr
             range: { from: plan.range.from, to: plan.range.to, track: request.track },
             ops: [{ op: "automation.apply", params: applyParams }],
             inverse: [{ op: "automation.revert", params: inverse }],
-            targets: { deviceUuids: result.devices.map(d => d.uuid) },
+            // compare switches whole devices on the unit: a switch recipe's Composite, never an entry or an inner device
+            targets: { deviceUuids: result.devices.filter((_, i) => expanded.devices[i]?.within === undefined && expanded.devices[i]?.entryOf === undefined).map(d => d.uuid) },
         }
         if (measure !== null && result.measurement !== null) {
             notes.push(...measurementNotes(result.measurement, measure.floorDb))

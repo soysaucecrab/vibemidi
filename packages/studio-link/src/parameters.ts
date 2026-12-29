@@ -45,6 +45,10 @@ export const PARAMETERS: Readonly<Record<string, Readonly<Record<string, Paramet
         dry: { mapping: DEFAULT_DECIBEL, neutral: 0, unit: "dB" },
         wet: { mapping: DEFAULT_DECIBEL, neutral: -72, unit: "dB" },
     },
+    // a Composite entry (AudioEffectCompositeEntry): 0 plays, 1 mutes
+    CompositeEntry: {
+        mute: { mapping: linear(0, 1), unit: "" },
+    },
     // the unit itself (AudioUnitBoxAdapter.VolumeMapper)
     AudioUnit: {
         volume: { mapping: decibel(-96, -9, 6), unit: "dB" },
