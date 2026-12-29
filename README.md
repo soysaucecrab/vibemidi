@@ -32,17 +32,19 @@
 
 ## 설치
 
-먼저 저장소를 받고 의존성을 설치한다.
+**Claude Code (플러그인, 권장):** 서버와 스킬이 함께 들어간다. 첫 실행 때 런타임 의존성을 한 번 설치한다(`npm install --omit=dev`).
 
 ```
-git clone <이 저장소> vibemidi && cd vibemidi && npm install
-```
-
-**Claude Code (플러그인):** 서버와 스킬이 함께 들어간다.
-
-```
-claude plugin marketplace add ./
+claude plugin marketplace add soysaucecrab/vibemidi
 claude plugin install vibemidi@vibemidi
+```
+
+**Claude Desktop (번들):** [Releases](https://github.com/soysaucecrab/vibemidi/releases)에서 `vibemidi.mcpb`를 받아, Claude Desktop에 끌어다 놓거나 더블클릭해 설치한다. 의존성까지 들어 있다. 스킬은 들어 있지 않고, 서버 안내문(사용자 언어로 답하기 등)만 들어 있다.
+
+아래 방법들은 저장소를 받아서 쓴다.
+
+```
+git clone https://github.com/soysaucecrab/vibemidi.git vibemidi && cd vibemidi && npm install
 ```
 
 한 번만 시험할 때는 `claude --plugin-dir <저장소 경로>`를 쓴다.
@@ -55,7 +57,7 @@ claude mcp add vibemidi -- node --disable-warning=ExperimentalWarning <저장소
 
 스킬은 `skills/vibemidi`를 `~/.claude/skills/vibemidi`로 링크하거나 복사한다.
 
-**Claude Desktop (번들):** `npm run build:mcpb`로 `build/vibemidi.mcpb`를 만들고, Claude Desktop에 끌어다 놓거나 더블클릭해 설치한다. 의존성까지 들어 있어 따로 설치할 것이 없다. 스킬은 들어 있지 않고, 서버 안내문(한국어로 답하기 등)만 들어 있다.
+**Claude Desktop (직접 만든 번들):** `npm run build:mcpb`로 `build/vibemidi.mcpb`를 만든다.
 
 **Claude Desktop (직접 등록):** `claude_desktop_config.json`의 `mcpServers`에 다음을 더한다.
 
@@ -96,4 +98,4 @@ npm run cli -- ...  클라이언트 없이 시험 (CLAUDE.md 참고)
 
 ## 라이선스
 
-AGPL-3.0-or-later.
+AGPL-3.0-or-later (`LICENSE`).
