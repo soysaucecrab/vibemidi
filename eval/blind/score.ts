@@ -8,7 +8,7 @@ import { TASKS } from "./tasks.ts"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 type Condition = "vibemidi" | "baseline"
-const answerKey = JSON.parse(readFileSync(join(HERE, "out", "answer-key.json"), "utf8")) as Record<string, { X: Condition; Y: Condition }>
+const answerKey = JSON.parse(readFileSync(join(process.env.VIBEMIDI_BLIND_OUT ?? join(HERE, "out"), "answer-key.json"), "utf8")) as Record<string, { X: Condition; Y: Condition }>
 type Result = { who: string; background: string; answers: Record<string, string> }
 const results = process.argv.slice(2).map(path => JSON.parse(readFileSync(path, "utf8")) as Result)
 if (results.length === 0) {
