@@ -390,7 +390,7 @@ return { eq: eq.uuid, lane: lane.uuid }
     - 2026-12-29 진행: 1~3은 브랜치 `improve/sound-recipes`에 구현했다(전환 처방, 체인, 솔로 측정).
       - 실측에서 구간 밖 샘플 차이는 −200 dB였다.
       - 그 처방으로 다시 녹음한 2차 키트 `eval/blind/out-v2/kit/`을 만들었다(브랜치의 `eval/blind/README.md`).
-      - 남은 것은 새 평가자 3명 이상이 듣는 일이다.
+      - **결정(2026-12-29): 2차 청취는 사용자 혼자 한다.** 1차처럼 평가자 1명이다. 결과 파일을 받으면 `eval/blind/score.ts`로 집계한다.
 
 ### M4. 질문하고 작곡하기
 - [x] "웅장한 오르간 곡"이 질문, 설계도, 작곡, 삽입까지 이어진다 (2026-12-29 실측. 별도 Claude가 세 번의 대화로 완주했다. 용도부터 묻는 질문 4개 → dry_run을 통과한 토카타 형식 설계도(D단조, 96 BPM, 24마디)와 승인 요청 → 구간 4개를 차례로 작곡했다)
@@ -408,7 +408,7 @@ return { eq: eq.uuid, lane: lane.uuid }
   - **AMT(6.8)는 아직 붙이지 않았다.** Python 패키지와 모델 가중치를 내려받아야 해서 사용자 허락을 기다린다. 규칙 방식이 기본이고, AMT는 선택 기능으로 붙인다.
 
 ### M6. 배포
-- [~] npm에 MCP 서버를 올리고 `npx`로 실행할 수 있다 (2026-12-29: 패키지는 `npm run build`로 만들고 시험했다. npm 이름 `vibemidi`는 비어 있다. **남은 것은 사용자의 `npm login`과 `npm publish`다**(바이브미디는 비밀번호를 다루지 않는다))
+- [~] npm에 MCP 서버를 올리고 `npx`로 실행할 수 있다 (2026-12-29: 사용자가 로그인해 게시했다. 레지스트리에는 단계 게시용 임시 패키지(`0.0.0-stage`, 실행 명령 없음)만 보인다. 실제 `0.1.0`이 보이려면 사용자가 단계 게시를 승인해야 한다)
 - [x] 스킬과 서버 등록을 하나로 묶은 Claude Code 플러그인을 낸다 (2026-12-29: https://github.com/soysaucecrab/vibemidi 공개. `claude plugin marketplace add soysaucecrab/vibemidi` → `claude plugin install vibemidi@vibemidi`. 공개 저장소를 새로 복제해 띄우자, 첫 실행에 의존성을 설치하고 도구 17개를 내놓았다)
 - [x] Claude Desktop용 설치 방법을 낸다 (2026-12-29: GitHub Release v0.1.0에 `vibemidi.mcpb`(5.8MB)를 올렸다. 저장소 밖에 풀고 매니페스트대로 실행해 확인했다)
 
