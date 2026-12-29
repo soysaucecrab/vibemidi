@@ -42,10 +42,13 @@ writeFileSync(join(OUT, "package.json"), `${JSON.stringify({
     version,
     description: "MCP server that lets an MCP client understand, edit, compose and fill music in openDAW",
     license: root.license,
+    homepage: "https://github.com/soysaucecrab/vibemidi",
+    repository: { type: "git", url: "git+https://github.com/soysaucecrab/vibemidi.git" },
     type: "module",
     bin: { vibemidi: "mcp/src/main.js" },
     engines: root.engines,
     dependencies,
 }, null, 2)}\n`)
 copyFileSync(join(ROOT, "README.md"), join(OUT, "README.md"))
+copyFileSync(join(ROOT, "LICENSE"), join(OUT, "LICENSE"))
 process.stderr.write(`built ${OUT}: ${files(OUT).length} files, ${rewritten} workspace imports rewritten\n`)
