@@ -11,3 +11,5 @@ eval/data/
 eval/scratch/
 eval/blind/out/
 build/
+eval/agent/out/
+eval/blind/out-v2/

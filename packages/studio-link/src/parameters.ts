@@ -48,6 +48,8 @@ export const PARAMETERS: Readonly<Record<string, Readonly<Record<string, Paramet
     // the unit itself (AudioUnitBoxAdapter.VolumeMapper)
     AudioUnit: {
         volume: { mapping: decibel(-96, -9, 6), unit: "dB" },
+        // ValueMapping.bipolar()
+        panning: { mapping: linear(-1, 1), unit: "" },
     },
     StereoTool: {
         volume: { mapping: decibel(-72, 0, 12), neutral: 0, unit: "dB" },

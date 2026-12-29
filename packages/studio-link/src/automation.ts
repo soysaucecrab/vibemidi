@@ -129,6 +129,12 @@ export type Levels = {
     readonly bandsDb: readonly number[] | null
     /** Power of the side signal (L-R)/2, dB on the same scale as rmsDb. Null for mono renders */
     readonly sideDb: number | null
+    /**
+     * How spiky the sound is: the loudest 2.7 ms window of the sample-to-sample difference (which stresses the highest
+     * frequencies) over the median window, in dB. Clicks and ticks raise it (SPEC 9: an attack added for clarity was
+     * heard as ticking). Null when the span is too short.
+     */
+    readonly clickDb?: number | null
 }
 
 export type SegmentMeasurement = MeasureSegment & {
@@ -148,7 +154,7 @@ export type Violation = {
 
 export const BAND_EDGES_HZ: readonly (readonly [number, number])[] = [[20, 250], [250, 1000], [1000, 4000], [4000, 20000]]
 
-const MEASURE = script`
+export const MEASURE = script`
 const BAND_EDGES = ${BAND_EDGES_HZ}
 const FFT_SIZE = 4096
 const fftInPlace = (re, im) => {
@@ -217,12 +223,26 @@ const measureAudio = (audio, fromSeconds, toSeconds) => {
         blocks++
     }
     const norm = blocks * FFT_SIZE * FFT_SIZE / 16
+    const WINDOW = 128
+    const windows = []
+    for (let w = start + 1; w + WINDOW <= end; w += WINDOW) {
+        let e = 0
+        for (let i = w; i < w + WINDOW; i++) {const d = mono(i) - mono(i - 1); e += d * d}
+        windows.push(e)
+    }
+    let clickDb = null
+    if (windows.length >= 16) {
+        const sorted = [...windows].sort((a, b) => a - b)
+        const median = sorted[Math.floor(sorted.length / 2)]
+        clickDb = median > 0 ? Math.round(1000 * Math.log10(sorted[sorted.length - 1] / median)) / 100 : null
+    }
     return {
         seconds: count / rate,
         rmsDb: count > 0 ? toDb(energy / count) : null,
         peakDb: count > 0 ? toDb(peak * peak) : null,
         bandsDb: blocks > 0 ? bands.map(power => toDb(power / norm)) : null,
-        sideDb: stereo && count > 0 ? toDb(side / count) : null
+        sideDb: stereo && count > 0 ? toDb(side / count) : null,
+        clickDb
     }
 }
 const differenceDb = (a, b, fromSeconds, toSeconds) => {

@@ -190,3 +190,19 @@
 - 유닛 자체의 볼륨도 자동화할 수 있다: `unit.addValueTrack(unit, "volume")`. 값 매핑은 `AudioUnitBoxAdapter.VolumeMapper = decibel(-96, -9, +6)`이다. 타임라인에 "Volume" 레인으로 보인다.
 - 음역을 나눈 오르간 3트랙(Manual I, Manual II, Pedal)으로 토카타를 꽉 채워 연주하면 피크가 −1 dBFS까지 올라갔다. 패치를 3dB 낮추자 −4 dBFS가 됐다.
 - 같은 위치에 영역을 다시 만들기 전에 기존 영역을 `remove()`하면 겹침 오류 없이 바뀐다. 되돌리기로 다시 만든 영역은 uuid가 새로 붙는다. 그래서 되돌리기 템플릿은 uuid로 영역을 못 찾으면 라벨과 위치로 찾는다.
+
+### 2026-12-29 · opendaw.studio (main a5a682c) · 나머지 6.1 도구 실측
+
+- 유닛 볼륨과 팬은 스크립트에서 바로 바꿀 수 있고(`unit.volume`, `unit.panning`), 다시 읽으면 바뀌어 있다.
+- 장치 라벨로 찾은 Reverb의 `wet`에 자동화 레인을 만들 수 있다.
+- `compose_section`이 남긴 셈여림 볼륨 자동화가 있는 마디에는 `set_automation`이 쓰지 않고 거절했다. 다른 영역과 겹치는 데에 덮어쓰지 않는 규칙이 지켜졌다.
+- `add_track`으로 만든 트랙에 `write_notes`로 음을 넣으면, 영역이 없는 마디라서 바이브미디 영역을 새로 만든다. 되돌리기는 음 → 트랙 순서로 깨끗하게 지웠다.
+
+### 2026-12-29 · opendaw.studio (main a5a682c) · 처방 19개 최종 실측 (main)
+
+Organ Manual I 13~16마디(코랄, 지속음)에 처방 19개를 차례로 적용하고, 측정하고, 되돌렸다. 공유 통로로 MCP 서버 하나를 썼다.
+
+- 19/19 모두 적용과 되돌리기에 성공했다. 끝난 뒤 트랙의 장치는 처음과 같았다(VibeMIDI Hall 하나).
+- 저음 처방(warm, thin, heavy, telephone)은 "20~250Hz가 기대대로 바뀌지 않음(0.0dB)"이라고 알렸고, tremolo는 "전체 음량 −0.4dB"라고 알렸다. 전체 믹스로 재기 때문에, 처리하지 않은 페달이 저역을 채운다.
+- 브랜치 `improve/sound-recipes`의 솔로 측정이 이 문제를 고친다. 같은 조건에서 라디오의 저역은 −37dB로 측정됐다.
+- `npm run cli -- recipe-check`는 포트를 직접 열기 때문에, Claude Desktop의 바이브미디가 떠 있으면 쓸 수 없다. 공유 통로를 쓰는 MCP 클라이언트로 같은 검사를 했다.

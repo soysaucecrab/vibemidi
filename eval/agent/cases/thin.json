@@ -1,0 +1,12 @@
+{
+  "id": "thin",
+  "about": "A notes request thins only the named bars of the named track",
+  "setup": [{ "blueprint": "base.json", "start_bar": 1 }],
+  "turns": ["Piano RH 5~8마디를 덜 바쁘게 해줘"],
+  "expect": [
+    { "check": "tool_called", "tool": "transform_notes" },
+    { "check": "notes_fewer", "track": "Piano RH", "from_bar": 5, "to_bar": 8 },
+    { "check": "notes_unchanged_outside", "track": "Piano RH", "from_bar": 5, "to_bar": 8 },
+    { "check": "reply_korean" }
+  ]
+}

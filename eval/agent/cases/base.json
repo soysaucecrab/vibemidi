@@ -1,0 +1,6 @@
+{
+  "title": "Eval Song", "key": "A minor", "meter": [4, 4], "bpm": 100, "ensemble": "piano",
+  "sections": [
+    { "name": "A", "bars": 8, "texture": "arpeggio", "dynamic": 0.5, "chords": ["Am", "F", "C", "G", "Am", "F", "Dm", "E"] }
+  ]
+}

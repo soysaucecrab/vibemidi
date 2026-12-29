@@ -43,6 +43,8 @@ export type FakeUnitData = {
     /** Instrument parameters set at creation, with the oscillators a template may change */
     instrument?: Record<string, unknown> & { oscillators: Record<string, unknown>[] }
     volume?: number
+    panning?: number
+    mute?: boolean
     /** Instrument key for instrument units, e.g. "Vaporisateur" */
     instrumentKey?: string
 }
@@ -257,6 +259,12 @@ const workingCopy = (studio: FakeProject): unknown => {
         get uuid() {return unit.uuid},
         get kind() {return unit.kind},
         get label() {return unit.label},
+        get mute() {return unit.mute === true},
+        set mute(value: boolean) {unit.mute = value},
+        get volume() {return unit.volume ?? 0},
+        set volume(value: number) {unit.volume = value},
+        get panning() {return unit.panning ?? 0},
+        set panning(value: number) {unit.panning = value},
         get audioEffects() {return unit.effects.map(e => effectApi(unit, e))},
         get valueTracks() {return unit.valueTracks.map(t => trackApi(unit, t))},
         get noteTracks() {return unit.noteRegions.length > 0 || unit.hasNoteTrack === true ? [noteTrackApi(unit)] : []},

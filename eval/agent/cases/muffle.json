@@ -1,0 +1,12 @@
+{
+  "id": "muffle",
+  "about": "A sound request on named bars changes only that track's sound there, never its notes",
+  "setup": [{ "blueprint": "base.json", "start_bar": 1 }],
+  "turns": ["Piano RH 5~8마디를 먹먹하게 해줘"],
+  "expect": [
+    { "check": "tool_called", "tool": "shape_sound" },
+    { "check": "device", "track": "Piano RH", "label": "VibeMIDI Muffle" },
+    { "check": "notes_unchanged" },
+    { "check": "reply_korean" }
+  ]
+}

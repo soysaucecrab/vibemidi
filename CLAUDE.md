@@ -45,6 +45,7 @@ npm run cli -- <명령>  context, probe(읽기), muffle|shape --recipe <id> --tr
 npm run mcp           MCP 서버를 stdio로 실행 (VIBEMIDI_PORT로 포트 변경)
 npm run build         npm 패키지를 build/npm에 만든다 (tsc로 JS 컴파일, 작업공간 import를 상대 경로로. 번들러 없음)
 npm run build:mcpb    Claude Desktop 번들 build/vibemidi.mcpb (위 빌드 + npm 캐시에서만 의존성 설치(--offline) + manifest.json, zip)
+node --disable-warning=ExperimentalWarning eval/agent/run.ts  에이전트 평가 (openDAW 프로젝트를 비운다. eval/agent/README.md)
 ```
 
 ## 로컬에서 Claude에 붙이기
