@@ -26,6 +26,14 @@
   - 테스트: `packages/mcp/test/mcpb.test.ts`.
   - `mcpb pack` 도구는 쓰지 않았다. 내려받아야 하기 때문이다. 대신 형식은 MANIFEST.md를 따랐다.
 
+## 게시 (2026-12-29)
+
+- 저장소: https://github.com/soysaucecrab/vibemidi (공개, AGPL-3.0, 태그 `v0.1.0`)
+  - 게시 전에 기록을 정리했다. 2차 평가 키트(POP909 음원과 정답표)가 한 커밋에 들어가 있어서, 그 커밋에서 빼고 다시 쌓았다. 공개 기록에는 음원, MIDI, 정답표가 없다.
+- 플러그인: 저장소가 마켓플레이스다.
+- Claude Desktop: Release v0.1.0의 `vibemidi.mcpb`.
+- npm: 아직 올리지 않았다. 사용자가 `npm login` 뒤 `npm run build && cd build/npm && npm publish`를 한다.
+
 ## 남은 것 (사용자 결정이 필요)
 
 1. **하나의 JS 파일로 묶기(번들). npm 게시를 하면 필요 없다.**
