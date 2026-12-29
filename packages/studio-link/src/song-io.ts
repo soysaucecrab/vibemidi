@@ -108,3 +108,10 @@ export const fitWav = (wav: Uint8Array, seconds: number): Uint8Array => {
     outView.setUint32(40, dataBytes, true)
     return out
 }
+
+export type StudioSample = { readonly uuid: string; readonly name: string; readonly duration: number; readonly sampleRate: number; readonly origin: string | null }
+
+/** Read-only: every sample the studio knows (stock and user samples). */
+export const listSamplesScript = (): StudioScript => script`
+const list = await openDAW.listSamples()
+return {samples: list.map(s => ({uuid: s.uuid, name: s.name, duration: s.duration, sampleRate: s.sample_rate, origin: s.origin ?? null}))}`

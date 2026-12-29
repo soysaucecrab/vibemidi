@@ -3,8 +3,8 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
-import { ENSEMBLES, FORMS, INSTRUMENT_RANGES, NOTE_OPS, TEXTURES, VOCAB, type Instrument, type NoteOp, type Texture } from "@vibemidi/music-core"
-import { INSTRUMENT_PATCHES, NotConnectedError, StudioError, UserCancelledError, type PatchName } from "@vibemidi/studio-link"
+import { ENSEMBLES, FORMS, INSTRUMENT_RANGES, MULTISAMPLE_FAMILIES, NOTE_OPS, TEXTURES, VOCAB, type Instrument, type NoteOp, type Texture } from "@vibemidi/music-core"
+import { NotConnectedError, StudioError, UserCancelledError } from "@vibemidi/studio-link"
 import {
     analyze,
     compareEdit,
@@ -23,6 +23,7 @@ import {
     setAutomation,
     setMixer,
     trackBalance,
+    TRACK_INSTRUMENTS,
     writeNotes,
     shapeSound,
     transformNotes,
@@ -375,14 +376,16 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
 
     server.registerTool("add_track", {
         title: "Add a track",
-        description: "Adds an empty instrument track made from a simple patch (organ stops, keys). Only when the user asks for a "
+        description: "Adds an empty instrument track. Instruments: simple synth patches (organ-principal, organ-flute, organ-pedal, "
+            + "keys), or recorded instruments played from the studio's own samples, which sound much more natural: "
+            + Object.entries(MULTISAMPLE_FAMILIES).map(([id, f]) => `${id} (${f.en})`).join(", ") + ". Only when the user asks for a "
             + "new track. revert removes it again while nothing has been put on it.",
-        inputSchema: { name: z.string().min(1).max(40), instrument: z.enum(Object.keys(INSTRUMENT_PATCHES) as [PatchName, ...PatchName[]]) },
+        inputSchema: { name: z.string().min(1).max(40), instrument: z.enum(TRACK_INSTRUMENTS as [string, ...string[]]) },
         annotations: { destructiveHint: false },
     }, async args => guarded(async () => {
-        const result = await addTrack(host.studio, { name: args.name, instrument: args.instrument })
+        const result = await addTrack(host.studio, { name: args.name, instrument: args.instrument as Parameters<typeof addTrack>[1]["instrument"] })
         edits.set(result.edit.id, result.edit)
-        return text({ edit_id: result.edit.id, added: args.name, note: "One undo in openDAW removes it." })
+        return text({ edit_id: result.edit.id, added: args.name, ...(result.zones === undefined ? {} : { sample_zones: result.zones }), note: "One undo in openDAW removes it." })
     }))
 
     server.registerTool("write_notes", {
