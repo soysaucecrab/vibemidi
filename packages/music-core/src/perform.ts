@@ -8,7 +8,7 @@ export const STRING_PERFORMANCE = {
     /** A rest of this many beats or more ends a phrase */
     phraseRestBeats: 0.5,
     /** A note this long (beats) ends its phrase */
-    phraseNoteBeats: 3,
+    phraseNoteBeats: 4,
     /** Velocity added at the phrase peak and taken at its ends, at amount 1 (velocity is 0..1) */
     arcDepth: 0.2,
     /** Where the peak sits when the phrase has no single highest note (0..1 of the phrase) */
@@ -24,7 +24,7 @@ export const STRING_PERFORMANCE = {
     /** A note sounding this long (seconds) or longer swells */
     swellSeconds: 1.2,
     /** Swell shape in dB from the resting level, at amount 1: start, peak (at peakAt of the note), end */
-    swell: { startDb: -6, peakDb: 1.5, peakAt: 0.45, endDb: -3 },
+    swell: { startDb: -8, peakDb: 4, peakAt: 0.45, endDb: -5 },
     /** Timing spread in seconds and velocity spread, at amount 1 */
     humanizeSeconds: 0.008,
     humanizeVelocity: 0.03,
@@ -125,7 +125,7 @@ export const performStrings = (notes: readonly EditableNote[], options: { readon
                 const duration = join ? (next[0] as EditableNote).start - note.start + overlap : note.duration
                 out.push({ ...note, start: Math.max(0, note.start + shift), duration: Math.max(1, duration), velocity: round3(clamp01(velocity)) })
             }
-            // swell a long note; bowed on from the note before, it starts less soft (no step in the earlier note's tail)
+            // swell a long note; bowed on from the note before, it starts at rest (no step in the earlier note's tail) and grows
             const length = end(group) - start
             if (amount > 0 && length / ppqnPerSecond >= P.swellSeconds) {
                 const stop = start + length
@@ -134,7 +134,7 @@ export const performStrings = (notes: readonly EditableNote[], options: { readon
                 const lead = Math.round(0.03 * ppqnPerSecond)
                 volume.push(
                     { position: Math.max(0, start - lead), db: 0 },
-                    { position: start, db: round3(P.swell.startDb * (bowedOn ? 1 / 3 : 1) * amount) },
+                    { position: start, db: bowedOn ? 0 : round3(P.swell.startDb * amount) },
                     { position: Math.round(start + P.swell.peakAt * length), db: round3(P.swell.peakDb * amount) },
                     { position: stop, db: round3(P.swell.endDb * amount) },
                     { position: Math.max(stop + 1, resume), db: 0 },

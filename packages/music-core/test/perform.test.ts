@@ -49,13 +49,15 @@ describe("string performance", () => {
         expect(swells).toBe(2)
         const { startDb, peakDb, endDb } = STRING_PERFORMANCE.swell
         const at = (pos: number) => volume.find(p => p.position === pos)?.db
-        // bowed on from the F before it, the long E starts less soft
-        expect(at(6 * Q)).toBeCloseTo(startDb / 3, 3)
+        // bowed on from the F before it, the long E starts at rest and grows
+        expect(at(6 * Q)).toBe(0)
         expect(at(Math.round(6 * Q + 0.45 * 4 * Q))).toBeCloseTo(peakDb, 3)
         expect(at(10 * Q)).toBeCloseTo(endDb, 3)
         // the phrase ends with it: back to rest 0.3 s after it
         expect(at(10 * Q + Math.round(0.3 * Q * 96 / 60))).toBe(0)
-        expect(at(13 * Q)).toBeCloseTo(startDb / 3, 3)
+        expect(at(13 * Q)).toBe(0)
+        // a separately bowed long note starts soft
+        expect(performStrings([n(0, 0, 4, 64)], options).volume.find(p => p.position === 0)?.db).toBeCloseTo(startDb, 3)
         expect(volume[0]?.db).toBe(0)
         expect(volume[volume.length - 1]?.db).toBe(0)
         expect(volume.every((p, i) => i === 0 || p.position > (volume[i - 1]?.position ?? -1))).toBe(true)
