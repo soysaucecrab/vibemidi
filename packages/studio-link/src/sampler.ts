@@ -60,11 +60,17 @@ export type SamplerZoneSpec = {
     readonly rootKey: number
     readonly velocityLow: number
     readonly velocityHigh: number
+    readonly tune?: number
+    /** Loop while the note is held, in frames, with a crossfade in seconds */
+    readonly loop?: { readonly start: number; readonly end: number; readonly fade: number }
 }
 
 export type SamplerSpec = {
     readonly label: string
+    /** Track volume in dB (-96 to 6) */
     readonly volume: number
+    /** The Sampler's own volume in dB (at most 0; openDAW's default is -3) */
+    readonly instrumentVolume?: number
     readonly zones: readonly SamplerZoneSpec[]
     readonly amp: { readonly attack: number; readonly release: number }
     readonly voices?: number
@@ -76,7 +82,7 @@ export type SamplerSpec = {
     readonly reverb?: { readonly decay: number; readonly wet: number }
 }
 
-export type AddSamplerResult = { readonly added: true; readonly uuid: string; readonly zones: number } | { readonly added: false; readonly reason: "exists" | "missing-sample"; readonly detail?: string }
+export type AddSamplerResult = { readonly added: true; readonly uuid: string; readonly zones: number; readonly mismatched: number } | { readonly added: false; readonly reason: "exists" | "missing-sample"; readonly detail?: string }
 
 /** Adds a Sampler track with the zones. Refuses a taken label or a sample the studio does not have. */
 export const addSamplerScript = (spec: SamplerSpec): StudioScript => script`
@@ -90,12 +96,19 @@ if (missing) {return {added: false, reason: "missing-sample", detail: missing.sa
 const unit = project.addInstrumentUnit("Sampler", {label: S.label, volume: S.volume})
 const sampler = unit.instrument
 if (S.voices !== undefined) {sampler.voices = S.voices}
+if (S.instrumentVolume !== undefined) {sampler.volume = S.instrumentVolume}
 if (S.glide !== undefined) {sampler.glide = S.glide}
 if (S.legato !== undefined) {sampler.legato = S.legato}
 sampler.ampEnvelope.attack = S.amp.attack
 sampler.ampEnvelope.release = S.amp.release
+let mismatched = 0
 for (const z of S.zones) {
-    sampler.addZone(byUuid.get(z.sampleUuid), {keyLow: z.keyLow, keyHigh: z.keyHigh, rootKey: z.rootKey, velocityLow: z.velocityLow, velocityHigh: z.velocityHigh})
+    const loop = z.loop ? {loopMode: 1, loopStart: z.loop.start, loopEnd: z.loop.end, loopFade: z.loop.fade} : {}
+    const tune = z.tune === undefined ? {} : {tune: z.tune}
+    const zone = sampler.addZone(byUuid.get(z.sampleUuid), {keyLow: z.keyLow, keyHigh: z.keyHigh, rootKey: z.rootKey, velocityLow: z.velocityLow, velocityHigh: z.velocityHigh, ...loop, ...tune})
+    // openDAW clamps some values silently (zone gain above 0 dB): count zones that did not take what was asked
+    const wanted = {keyLow: z.keyLow, keyHigh: z.keyHigh, rootKey: z.rootKey, velocityLow: z.velocityLow, velocityHigh: z.velocityHigh, ...loop, ...tune}
+    if (Object.entries(wanted).some(([key, value]) => Math.abs(zone[key] - value) > 1e-3)) {mismatched++}
 }
 if (S.vibrato !== undefined) {
     const lfo = sampler.lfos[0]
@@ -107,4 +120,32 @@ if (S.vibrato !== undefined) {
 }
 if (S.reverb !== undefined) {unit.addAudioEffect("Reverb", {label: "VibeMIDI Hall", decay: S.reverb.decay, preDelay: 0.03, damp: 0.5, filter: 0, dry: 0, wet: S.reverb.wet})}
 project.openInStudio()
-return {added: true, uuid: unit.uuid, zones: sampler.zones.length}`
+return {added: true, uuid: unit.uuid, zones: sampler.zones.length, mismatched}`
+
+export type AudioUpload = {
+    readonly name: string
+    readonly sampleRate: number
+    readonly channels: number
+    readonly frames: number
+    /** Interleaved 16-bit little-endian PCM, base64 */
+    readonly pcm16: string
+}
+
+export type AddAudioSampleResult = { readonly uuid: string; readonly added: boolean; readonly duration: number }
+
+/** Adds a sample to the studio from PCM, unless one with the name exists (then returns that one). */
+export const addAudioSampleScript = (upload: AudioUpload): StudioScript => script`
+const U = ${upload}
+const existing = (await openDAW.listSamples()).find(s => s.name === U.name)
+if (existing) {return {uuid: existing.uuid, added: false, duration: existing.duration}}
+const text = atob(U.pcm16)
+const bytes = new Uint8Array(text.length)
+for (let i = 0; i < text.length; i++) {bytes[i] = text.charCodeAt(i)}
+const ints = new Int16Array(bytes.buffer, 0, U.frames * U.channels)
+const audio = AudioData.create(U.sampleRate, U.frames, U.channels)
+for (let c = 0; c < U.channels; c++) {
+    const out = audio.frames[c]
+    for (let i = 0; i < U.frames; i++) {out[i] = ints[i * U.channels + c] / 32768}
+}
+const sample = await openDAW.addSample(audio, U.name)
+return {uuid: sample.uuid, added: true, duration: sample.duration}`

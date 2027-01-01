@@ -1,11 +1,12 @@
 // measure, set_mixer and add_track (SPEC 6.1).
 
-import { barLength, MULTISAMPLE_FAMILIES, parseFamily, planZones, ppqnToSeconds, type FamilyId } from "@vibemidi/music-core"
+import { barLength, MULTISAMPLE_FAMILIES, parseFamily, planZones, ppqnToSeconds, type FamilyId, type MultisampleFamily } from "@vibemidi/music-core"
 import {
     addSamplerScript, addTrackScript, INSTRUMENT_PATCHES, listSamplesScript, type AddSamplerResult, type StudioSample, measureRangeScript, measureTracksScript, type TrackLevels, readMixerScript, readNotesScript, removeTrackScript, setMixerScript,
     type AddTrackResult, type Levels, type MeasureRangeResult, type MixerState, type MixerUnit, type PatchName, type ReadNotesResult,
     type RemoveTrackResult, type SetMixerResult, type Studio,
 } from "@vibemidi/studio-link"
+import { importFamily, measureCents } from "./samples.ts"
 import { EditError, newEditId, SilentFailureError, type Edit } from "./shape-sound.ts"
 
 const withTask = async <T>(studio: Studio, title: string, work: () => Promise<T>): Promise<T> => {
@@ -115,24 +116,30 @@ export type AddTrackRequest = { readonly name: string; readonly instrument: Patc
 /** Instruments add_track knows: synth patches, and recorded multi-sample families from the studio's stock samples */
 export const TRACK_INSTRUMENTS = [...Object.keys(INSTRUMENT_PATCHES), ...Object.keys(MULTISAMPLE_FAMILIES)] as (PatchName | FamilyId)[]
 
-/** A Sampler track playing one recorded family from the studio's samples. */
-const addSampled = async (studio: Studio, title: string, name: string, id: FamilyId): Promise<{ uuid: string; zones: number }> => {
-    const family = MULTISAMPLE_FAMILIES[id]
+/** A Sampler track playing one recorded family, importing the family's downloaded recordings first when needed. */
+const addSampled = async (studio: Studio, title: string, name: string, id: FamilyId): Promise<{ uuid: string; zones: number; imported: number }> => {
+    const family: MultisampleFamily = MULTISAMPLE_FAMILIES[id]
+    const imported = family.source === undefined ? 0 : (await importFamily(studio, id)).added
     const list = await studio.runScript(listSamplesScript(), { timeoutMs: 60_000 }) as { samples: StudioSample[] }
     await studio.endTask().catch(() => undefined)
-    const zones = planZones(parseFamily(list.samples, family), family.stretch)
+    const zones = planZones(parseFamily(list.samples, family), family.stretch, {
+        ...(family.loop === undefined ? {} : { loop: family.loop }),
+        ...(family.source === undefined ? {} : { cents: measureCents(id) }),
+    })
     if (zones.length === 0) {throw new EditError(`The studio has no samples for "${id}" (${family.en}).`)}
     const result = await withTask(studio, `VibeMIDI: ${title}`, async () => studio.runScript(addSamplerScript({
-        label: name, volume: family.volume, amp: family.amp, reverb: { decay: 0.7, wet: -14 },
-        zones: zones.map(({ sampleUuid, keyLow, keyHigh, rootKey, velocityLow, velocityHigh }) => ({ sampleUuid, keyLow, keyHigh, rootKey, velocityLow, velocityHigh })),
+        label: name, volume: family.volume, ...(family.source === undefined ? {} : { instrumentVolume: 0 }), amp: family.amp, reverb: { decay: 0.7, wet: family.source === undefined ? -14 : -20 },
+        ...(family.voices === undefined ? {} : { voices: family.voices }),
+        zones: zones.map(({ sampleName: _name, ...zone }) => zone),
     }), { timeoutMs: 60_000 }) as Promise<AddSamplerResult>)
     if (!result.added) {throw new EditError(result.reason === "exists" ? `A track named "${name}" already exists.` : `A sample went missing (${result.detail}).`)}
     if (result.zones !== zones.length) {throw new SilentFailureError(`openDAW took ${result.zones} of ${zones.length} sample zones.`)}
-    return result
+    if (result.mismatched > 0) {throw new SilentFailureError(`openDAW changed the settings of ${result.mismatched} sample zones. Undo the new track in openDAW.`)}
+    return { ...result, imported }
 }
 
 /** Adds an empty instrument track. Its inverse removes it again, only while nothing was put on it. */
-export const addTrack = async (studio: Studio, request: AddTrackRequest): Promise<{ edit: Edit; uuid: string; zones?: number }> => {
+export const addTrack = async (studio: Studio, request: AddTrackRequest): Promise<{ edit: Edit; uuid: string; zones?: number; imported?: number }> => {
     if (!TRACK_INSTRUMENTS.includes(request.instrument)) {throw new EditError(`Unknown instrument "${request.instrument}". Known: ${TRACK_INSTRUMENTS.join(", ")}`)}
     const title = `add track ${request.name}`
     if (request.instrument in MULTISAMPLE_FAMILIES) {
@@ -144,7 +151,7 @@ export const addTrack = async (studio: Studio, request: AddTrackRequest): Promis
             ops: [{ op: "track.add", params: { label: request.name, patch: request.instrument } }],
             inverse: [{ op: "track.remove", params: { uuid: sampled.uuid, label: request.name } }],
         }
-        return { edit, uuid: sampled.uuid, zones: sampled.zones }
+        return { edit, uuid: sampled.uuid, zones: sampled.zones, imported: sampled.imported }
     }
     const result = await withTask(studio, `VibeMIDI: ${title}`, async () => studio.runScript(addTrackScript({ label: request.name, patch: request.instrument as PatchName })) as Promise<AddTrackResult>)
     if (!result.added) {throw new EditError(`A track named "${request.name}" already exists.`)}

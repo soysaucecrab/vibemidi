@@ -7,6 +7,14 @@ import { parameterSpec } from "../parameters.ts"
 let counter = 0
 const uuid = (): string => `fake-${(++counter).toString(16).padStart(8, "0")}`
 
+
+export type FakeAudioData = { sampleRate: number; numberOfFrames: number; numberOfChannels: number; frames: Float32Array[] }
+
+const FAKE_AUDIO_DATA = {
+    create: (sampleRate: number, numberOfFrames: number, numberOfChannels: number): FakeAudioData =>
+        ({ sampleRate, numberOfFrames, numberOfChannels, frames: Array.from({ length: numberOfChannels }, () => new Float32Array(numberOfFrames)) }),
+}
+
 export type FakeEventData = { position: number; value: number }
 export type FakeRegionData = {
     uuid: string
@@ -125,9 +133,21 @@ export class FakeProject {
     /** Samples the studio knows (openDAW.listSamples) */
     samples: { uuid: string; name: string; duration: number; sample_rate: number }[] = []
 
-    api(): { getProject: () => Promise<unknown>; listSamples: () => Promise<unknown[]> } {
-        return { getProject: async () => workingCopy(this), listSamples: async () => this.samples.map(s => ({ ...s })) }
+    api(): { getProject: () => Promise<unknown>; listSamples: () => Promise<unknown[]>; addSample: (audio: FakeAudioData, name: string) => Promise<unknown> } {
+        return {
+            getProject: async () => workingCopy(this),
+            listSamples: async () => this.samples.map(s => ({ ...s })),
+            addSample: async (audio, name) => {
+                const sample = { uuid: `sample-${this.samples.length + 1}`, name, duration: audio.numberOfFrames / audio.sampleRate, sample_rate: audio.sampleRate }
+                this.samples.push(sample)
+                this.addedAudio.set(sample.uuid, audio)
+                return { ...sample }
+            },
+        }
     }
+
+    /** Audio passed to openDAW.addSample, by sample uuid */
+    readonly addedAudio = new Map<string, FakeAudioData>()
 }
 
 /** What openDAW.getProject() returns: a copy of the studio's project, applied only by openInStudio. */
@@ -422,8 +442,8 @@ const workingCopy = (studio: FakeProject): unknown => {
 export const runFakeScript = async (project: FakeProject, code: string): Promise<{ text: string; isError: boolean }> => {
     const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
     try {
-        const run = new AsyncFunction("openDAW", "PPQN", "ClassicWaveform", code)
-        const value = await run(project.api(), { Quarter: 960, Bar: 3840 }, { sine: 0, triangle: 1, saw: 2, square: 3 })
+        const run = new AsyncFunction("openDAW", "PPQN", "ClassicWaveform", "AudioData", code)
+        const value = await run(project.api(), { Quarter: 960, Bar: 3840 }, { sine: 0, triangle: 1, saw: 2, square: 3 }, FAKE_AUDIO_DATA)
         return { text: value === undefined ? "ok" : JSON.stringify(value), isError: false }
     } catch (error) {
         return { text: error instanceof Error ? `${error.name}: ${error.message}` : String(error), isError: true }

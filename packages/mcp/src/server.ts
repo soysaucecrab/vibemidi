@@ -385,7 +385,7 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
     }, async args => guarded(async () => {
         const result = await addTrack(host.studio, { name: args.name, instrument: args.instrument as Parameters<typeof addTrack>[1]["instrument"] })
         edits.set(result.edit.id, result.edit)
-        return text({ edit_id: result.edit.id, added: args.name, ...(result.zones === undefined ? {} : { sample_zones: result.zones }), note: "One undo in openDAW removes it." })
+        return text({ edit_id: result.edit.id, added: args.name, ...(result.zones === undefined ? {} : { sample_zones: result.zones }), ...(result.imported ? { recordings_imported: result.imported } : {}), note: "One undo in openDAW removes it." })
     }))
 
     server.registerTool("write_notes", {

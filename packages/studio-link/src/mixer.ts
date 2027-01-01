@@ -182,3 +182,27 @@ try {
     project.duration = length
 }
 return {tracks}`
+
+export type RenderRangeParams = { readonly soloUuid: string | null; readonly fromSeconds: number; readonly toSeconds: number; readonly renderUntil: number; readonly sampleRate: number }
+export type RenderRangeResult = { readonly sampleRate: number; readonly channels: number; readonly frames: number; readonly pcm16: string }
+
+/** Read-only: the rendered range (one instrument soloed, or the mix) as interleaved 16-bit PCM in base64, to listen to or analyse. */
+export const renderRangeScript = (params: RenderRangeParams): StudioScript => script`
+const P = ${params}
+const project = await openDAW.getProject()
+project.duration = P.renderUntil
+for (const other of (P.soloUuid === null ? [] : project.audioUnits.filter(u => u.uuid !== P.soloUuid && u.kind === "instrument"))) {other.mute = true}
+const audio = await project.mixdown({sampleRate: P.sampleRate})
+const from = Math.floor(P.fromSeconds * P.sampleRate), to = Math.min(audio.frames[0].length, Math.ceil(P.toSeconds * P.sampleRate))
+const channels = audio.frames.length, frames = Math.max(0, to - from)
+const bytes = new Uint8Array(frames * channels * 2)
+const view = new DataView(bytes.buffer)
+for (let i = 0; i < frames; i++) {
+    for (let c = 0; c < channels; c++) {
+        const v = Math.max(-1, Math.min(1, audio.frames[c][from + i]))
+        view.setInt16((i * channels + c) * 2, Math.round(v * 32767), true)
+    }
+}
+let text = ""
+for (let i = 0; i < bytes.length; i += 0x8000) {text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))}
+return {sampleRate: P.sampleRate, channels, frames, pcm16: btoa(text)}`
