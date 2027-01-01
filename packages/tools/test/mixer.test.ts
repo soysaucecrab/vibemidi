@@ -88,6 +88,21 @@ describe("add_track", () => {
         expect(project.data.units.map(u => u.label)).toEqual(["Lead", "Pad"])
     })
 
+    it("builds a recorded instrument from the studio's samples, an octave above the names", async () => {
+        await connect()
+        project.samples = ["RenOrgan_Full_Room_C2_rr1", "RenOrgan_Full_Room_E2_rr1", "RenOrgan_Full_Room_G#2_rr1", "Unrelated"]
+            .map((name, i) => ({ uuid: `s${i}`, name, duration: 6, sample_rate: 44100 }))
+        const result = await addTrack(studio, { name: "Real Organ", instrument: "organ-renaissance" })
+        expect(result.zones).toBe(3)
+        const organ = project.data.units.find(u => u.label === "Real Organ")!
+        expect(organ.instrumentKey).toBe("Sampler")
+        expect((organ.instrument as unknown as { zones: { sampleUuid: string; rootKey: number }[] }).zones.map(z => [z.sampleUuid, z.rootKey])).toEqual([["s0", 48], ["s1", 52], ["s2", 56]])
+        await revertEdit(studio, result.edit)
+        expect(project.data.units.some(u => u.label === "Real Organ")).toBe(false)
+        project.samples = []
+        await expect(addTrack(studio, { name: "Harp", instrument: "harp" })).rejects.toThrow("no samples")
+    })
+
     it("keeps a track that has music on it now", async () => {
         await connect()
         const result = await addTrack(studio, { name: "Bass", instrument: "keys" })

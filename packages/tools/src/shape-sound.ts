@@ -45,6 +45,8 @@ export type Edit = {
     readonly inverse: readonly Op[]
     /** The devices the edit lives on, for before/after comparison */
     readonly targets?: { readonly deviceUuids: readonly string[] }
+    /** An edit made of several: reverted last first (its own ops and inverse only list theirs, for display) */
+    readonly parts?: readonly Edit[]
 }
 
 export class EditError extends Error {
@@ -312,6 +314,10 @@ export type RevertResult = RevertAutomationResult | { readonly reverted: true; r
 
 /** Runs an edit's inverse, as one undo step. Refuses if the user changed what the edit made. */
 export const revertEdit = async (studio: Studio, edit: Edit): Promise<RevertResult> => {
+    if (edit.parts !== undefined && edit.parts.length > 0) {
+        for (const part of [...edit.parts].reverse()) {await revertEdit(studio, part)}
+        return { reverted: true, notes: true }
+    }
     const mixer = edit.inverse.find(op => op.op === "mixer.set")
     if (mixer !== undefined && mixer.op === "mixer.set") {
         const { applyMixer } = await import("./mixer.ts")
@@ -341,6 +347,9 @@ export const revertEdit = async (studio: Studio, edit: Edit): Promise<RevertResu
             }
             throw error
         }
+        // a performance also drew a volume curve
+        const curves = edit.inverse.filter(op => op.op === "automation.revert")
+        if (curves.length > 0) {await revertAutomation(studio, { ...edit, inverse: curves })}
         return { reverted: true, notes: true }
     }
     return revertAutomation(studio, edit)

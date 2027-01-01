@@ -7,6 +7,14 @@ import { parameterSpec } from "../parameters.ts"
 let counter = 0
 const uuid = (): string => `fake-${(++counter).toString(16).padStart(8, "0")}`
 
+
+export type FakeAudioData = { sampleRate: number; numberOfFrames: number; numberOfChannels: number; frames: Float32Array[] }
+
+const FAKE_AUDIO_DATA = {
+    create: (sampleRate: number, numberOfFrames: number, numberOfChannels: number): FakeAudioData =>
+        ({ sampleRate, numberOfFrames, numberOfChannels, frames: Array.from({ length: numberOfChannels }, () => new Float32Array(numberOfFrames)) }),
+}
+
 export type FakeEventData = { position: number; value: number }
 export type FakeRegionData = {
     uuid: string
@@ -122,9 +130,24 @@ export class FakeProject {
     }
 
     /** The scripting API object a template sees as `openDAW`. */
-    api(): { getProject: () => Promise<unknown> } {
-        return { getProject: async () => workingCopy(this) }
+    /** Samples the studio knows (openDAW.listSamples) */
+    samples: { uuid: string; name: string; duration: number; sample_rate: number }[] = []
+
+    api(): { getProject: () => Promise<unknown>; listSamples: () => Promise<unknown[]>; addSample: (audio: FakeAudioData, name: string) => Promise<unknown> } {
+        return {
+            getProject: async () => workingCopy(this),
+            listSamples: async () => this.samples.map(s => ({ ...s })),
+            addSample: async (audio, name) => {
+                const sample = { uuid: `sample-${this.samples.length + 1}`, name, duration: audio.numberOfFrames / audio.sampleRate, sample_rate: audio.sampleRate }
+                this.samples.push(sample)
+                this.addedAudio.set(sample.uuid, audio)
+                return { ...sample }
+            },
+        }
     }
+
+    /** Audio passed to openDAW.addSample, by sample uuid */
+    readonly addedAudio = new Map<string, FakeAudioData>()
 }
 
 /** What openDAW.getProject() returns: a copy of the studio's project, applied only by openInStudio. */
@@ -248,6 +271,25 @@ const workingCopy = (studio: FakeProject): unknown => {
         },
         remove() {unit.valueTracks = unit.valueTracks.filter(t => t !== track)},
     })
+    /** A Sampler instrument: its fields live on the (clonable) data; the methods come from a proxy */
+    const samplerApi = (data: Record<string, unknown>) => {
+        const methods: Record<string, unknown> = {
+            addZone(sample: { uuid: string; name?: string }, props: Record<string, unknown> = {}) {
+                const zone = { sampleUuid: sample.uuid, sample: { uuid: sample.uuid, name: sample.name ?? "" }, ...props };
+                (data.zones as unknown[]).push(zone)
+                return zone
+            },
+            addModulation(source: number, target: number, amount: number) {
+                const modulation = { source, target, amount };
+                (data.modulations as unknown[]).push(modulation)
+                return modulation
+            },
+        }
+        return new Proxy(data, {
+            get: (target, key) => typeof key === "string" && key in methods ? methods[key] : target[key as string],
+            set: (target, key, value) => {target[key as string] = value; return true},
+        })
+    }
     /** Every uuid inside an effect (itself, its entries, their effects) */
     const insideOf = (effect: FakeEffectData): string[] =>
         [effect.uuid, ...(effect.entries ?? []).flatMap(entry => [entry.uuid, ...entry.effects.flatMap(insideOf)])]
@@ -313,6 +355,7 @@ const workingCopy = (studio: FakeProject): unknown => {
         get valueTracks() {return unit.valueTracks.map(t => trackApi(unit, t))},
         get noteTracks() {return unit.noteRegions.length > 0 || unit.hasNoteTrack === true ? [noteTrackApi(unit)] : []},
         get instrument() {
+            if (unit.instrument !== undefined && unit.instrument.key === "Sampler") {return samplerApi(unit.instrument)}
             if (unit.instrument !== undefined) {return unit.instrument}
             return unit.instrumentKey === undefined ? undefined : { key: unit.instrumentKey }
         },
@@ -347,10 +390,13 @@ const workingCopy = (studio: FakeProject): unknown => {
         get timeSignature() {return data.timeSignature},
         set timeSignature(value: { numerator: number; denominator: number }) {data.timeSignature = { ...value }},
         addInstrumentUnit(key: string, props: { label?: string; volume?: number } = {}, instrumentProps: Record<string, unknown> = {}) {
+            const instrument = key === "Sampler"
+                ? { key, ...instrumentProps, oscillators: [], voices: 16, glide: 0, legato: false, ampEnvelope: { attack: 0.001, release: 0.25 },
+                    lfos: [{ rate: 5, delay: 0, fade: 0 }, { rate: 0.5, delay: 0, fade: 0 }], zones: [], modulations: [] }
+                : { key, ...instrumentProps, oscillators: [{ waveform: 2, volume: -6, octave: 0 }, { waveform: 2, volume: Number.NEGATIVE_INFINITY, octave: 0 }] }
             const unit: FakeUnitData = {
                 uuid: uuid(), kind: "instrument", label: props.label ?? key, effects: [], valueTracks: [], noteRegions: [],
-                hasNoteTrack: true, instrumentKey: key, volume: props.volume ?? 0,
-                instrument: { key, ...instrumentProps, oscillators: [{ waveform: 2, volume: -6, octave: 0 }, { waveform: 2, volume: Number.NEGATIVE_INFINITY, octave: 0 }] },
+                hasNoteTrack: true, instrumentKey: key, volume: props.volume ?? 0, instrument,
             }
             data.units.push(unit)
             return unitApi(unit)
@@ -396,8 +442,8 @@ const workingCopy = (studio: FakeProject): unknown => {
 export const runFakeScript = async (project: FakeProject, code: string): Promise<{ text: string; isError: boolean }> => {
     const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
     try {
-        const run = new AsyncFunction("openDAW", "PPQN", "ClassicWaveform", code)
-        const value = await run(project.api(), { Quarter: 960, Bar: 3840 }, { sine: 0, triangle: 1, saw: 2, square: 3 })
+        const run = new AsyncFunction("openDAW", "PPQN", "ClassicWaveform", "AudioData", code)
+        const value = await run(project.api(), { Quarter: 960, Bar: 3840 }, { sine: 0, triangle: 1, saw: 2, square: 3 }, FAKE_AUDIO_DATA)
         return { text: value === undefined ? "ok" : JSON.stringify(value), isError: false }
     } catch (error) {
         return { text: error instanceof Error ? `${error.name}: ${error.message}` : String(error), isError: true }

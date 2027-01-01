@@ -3,8 +3,8 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
-import { ENSEMBLES, FORMS, INSTRUMENT_RANGES, NOTE_OPS, TEXTURES, VOCAB, type Instrument, type NoteOp, type Texture } from "@vibemidi/music-core"
-import { INSTRUMENT_PATCHES, NotConnectedError, StudioError, UserCancelledError, type PatchName } from "@vibemidi/studio-link"
+import { ENSEMBLES, FORMS, INSTRUMENT_RANGES, MULTISAMPLE_FAMILIES, NOTE_OPS, TEXTURES, VOCAB, type Instrument, type NoteOp, type Texture } from "@vibemidi/music-core"
+import { NotConnectedError, StudioError, UserCancelledError } from "@vibemidi/studio-link"
 import {
     analyze,
     compareEdit,
@@ -23,6 +23,9 @@ import {
     setAutomation,
     setMixer,
     trackBalance,
+    TRACK_INSTRUMENTS,
+    DEFAULT_PERFORM_AMOUNT,
+    perform,
     writeNotes,
     shapeSound,
     transformNotes,
@@ -375,14 +378,16 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
 
     server.registerTool("add_track", {
         title: "Add a track",
-        description: "Adds an empty instrument track made from a simple patch (organ stops, keys). Only when the user asks for a "
+        description: "Adds an empty instrument track. Instruments: simple synth patches (organ-principal, organ-flute, organ-pedal, "
+            + "keys), or recorded instruments played from the studio's own samples, which sound much more natural: "
+            + Object.entries(MULTISAMPLE_FAMILIES).map(([id, f]) => `${id} (${f.en})`).join(", ") + ". Only when the user asks for a "
             + "new track. revert removes it again while nothing has been put on it.",
-        inputSchema: { name: z.string().min(1).max(40), instrument: z.enum(Object.keys(INSTRUMENT_PATCHES) as [PatchName, ...PatchName[]]) },
+        inputSchema: { name: z.string().min(1).max(40), instrument: z.enum(TRACK_INSTRUMENTS as [string, ...string[]]) },
         annotations: { destructiveHint: false },
     }, async args => guarded(async () => {
-        const result = await addTrack(host.studio, { name: args.name, instrument: args.instrument })
+        const result = await addTrack(host.studio, { name: args.name, instrument: args.instrument as Parameters<typeof addTrack>[1]["instrument"] })
         edits.set(result.edit.id, result.edit)
-        return text({ edit_id: result.edit.id, added: args.name, note: "One undo in openDAW removes it." })
+        return text({ edit_id: result.edit.id, added: args.name, ...(result.zones === undefined ? {} : { sample_zones: result.zones }), ...(result.imported ? { recordings_imported: result.imported } : {}), note: "One undo in openDAW removes it." })
     }))
 
     server.registerTool("write_notes", {
@@ -461,6 +466,40 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
                 + "One undo in openDAW removes it.",
             before: result.before,
             after: result.after,
+        })
+    }))
+
+    server.registerTool("perform", {
+        title: "Play a string line like a player",
+        description: "For bowed strings (violin, viola, cello, string parts), best on a recorded violin track from add_track: plays the "
+            + "notes of one track in whole bars the way a player would. Dynamics rise towards each phrase's highest note and ease "
+            + "off at its end; notes bowed together overlap slightly; long notes swell (a volume curve on the track); timing and "
+            + "velocity vary a little. The written dynamics stay the base. On a recorded violin track, short and detached notes "
+            + "move to a recorded spiccato track made next to it (\"<track> 튕기기\"), since a bowed sustain recording cannot play "
+            + "them crisply; spiccato false keeps them. Use when the user says the strings sound mechanical, flat or like MIDI. "
+            + "Everything is one edit: revert undoes it all (several undo steps in openDAW).",
+        inputSchema: {
+            track: z.string().min(1).describe("Track (unit) label exactly as get_song shows it"),
+            from_bar: z.number().int().min(1),
+            to_bar: z.number().int().min(1),
+            amount: z.number().gt(0).max(1).optional().describe(`How strongly, 0-1 (default ${DEFAULT_PERFORM_AMOUNT})`),
+            spiccato: z.boolean().optional().describe("Move short notes of a recorded violin to a spiccato track (default true)"),
+        },
+        annotations: { destructiveHint: false },
+    }, async args => guarded(async () => {
+        if (args.to_bar < args.from_bar) {return failure("to_bar must not be before from_bar")}
+        const result = await perform(host.studio, {
+            track: args.track, fromBar: args.from_bar, toBar: args.to_bar, ...(args.amount === undefined ? {} : { amount: args.amount }),
+            ...(args.spiccato === undefined ? {} : { spiccato: args.spiccato }),
+        })
+        edits.set(result.edit.id, result.edit)
+        return text({
+            edit_id: result.edit.id,
+            did: `performed ${args.track}, bars ${args.from_bar}-${args.to_bar} (amount ${result.amount}): ${result.notes} notes in `
+                + `${result.phrases} phrases, ${result.changed} changed, ${result.joined} bowed together, ${result.swells} long notes swelling`
+                + (result.spiccato === undefined ? "." : `, ${result.spiccato.notes} short notes moved to "${result.spiccato.track}"${result.spiccato.created ? " (new track)" : ""}.`),
+            ...(result.swellsSkipped === undefined ? {} : { swells_not_drawn: result.swellsSkipped }),
+            note: "revert removes all of it (in openDAW it is several undo steps).",
         })
     }))
 
