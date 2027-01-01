@@ -25,7 +25,7 @@ describe("Claude Code plugin", () => {
             env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", npm_config_offline: "true", VIBEMIDI_PORT: "0" }, stderr: "ignore",
         }))
         try {
-            expect((await client.listTools()).tools).toHaveLength(17)
+            expect((await client.listTools()).tools).toHaveLength(18)
         } finally {
             await client.close()
         }

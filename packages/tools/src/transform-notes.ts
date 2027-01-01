@@ -110,11 +110,18 @@ export const applyNoteChanges = async (studio: Studio, title: string, changes: r
         return { added }
     })
 
-/** Applies a note operation from NOTE_OPS to the notes of one track that start inside whole bars. */
-export const transformNotes = async (studio: Studio, request: TransformRequest): Promise<TransformResult> => {
-    const info = NOTE_OPS[request.op]
-    if (info === undefined) {throw new EditError(`Unknown note operation "${request.op}"`)}
-    const amount = request.amount ?? info.defaultAmount
+export type RewriteContext = { readonly meter: Meter; readonly bpm: number; readonly span: { readonly from: number; readonly to: number } }
+
+export type RewriteResult = Omit<TransformResult, "op" | "amount"> & { readonly context: RewriteContext; readonly unitUuid: string }
+
+/**
+ * Rewrites the notes of one track that start inside whole bars with `plan`, keeping each note in its region and inside
+ * the bars, as one undo step that is read back.
+ */
+export const rewriteNotes = async (
+    studio: Studio, request: { readonly track: string; readonly fromBar: number; readonly toBar: number },
+    label: string, kind: Edit["kind"], plan: (notes: readonly EditableNote[], context: RewriteContext) => EditableNote[],
+): Promise<RewriteResult> => {
     const state = await readState(studio, request.track)
     await studio.endTask().catch(() => undefined)
     const meter: Meter = [state.timeSignature.numerator, state.timeSignature.denominator]
@@ -144,9 +151,10 @@ export const transformNotes = async (studio: Studio, request: TransformRequest):
         }
     }
     if (notes.length === 0) {throw new EditError(`"${request.track}" has no notes starting in bars ${request.fromBar}-${request.toBar}`)}
+    const context: RewriteContext = { meter, bpm: state.bpm, span }
     let result: EditableNote[]
     try {
-        result = removeOverlaps(applyNoteOp(notes, request.op, amount, meter))
+        result = removeOverlaps(plan(notes, context))
     } catch (error) {
         if (error instanceof TransformError) {throw new EditError(error.message)}
         throw error
@@ -189,15 +197,15 @@ export const transformNotes = async (studio: Studio, request: TransformRequest):
         }
     }
     const regionChanges: RegionChange[] = [...changes].map(([regionUuid, c]) => ({ regionUuid, remove: c.remove, add: c.add }))
-    if (regionChanges.length === 0) {throw new EditError(`Nothing to change: ${request.op} at ${amount} leaves these notes as they are.`)}
-    const title = `${request.op} ${request.track} bars ${request.fromBar}-${request.toBar}`
+    if (regionChanges.length === 0) {throw new EditError(`Nothing to change: ${label} leaves these notes as they are.`)}
+    const title = `${label.split(" at ")[0]} ${request.track} bars ${request.fromBar}-${request.toBar}`
     const { added } = await applyNoteChanges(studio, `VibeMIDI: ${title}`, regionChanges)
     const bars = request.toBar - request.fromBar + 1
     const after = notes.length - removed
     const edit: Edit = {
         id: newEditId(),
         title,
-        kind: info.kind,
+        kind,
         range: { from: span.from, to: span.to, track: request.track },
         ops: [{ op: "notes.apply", params: regionChanges }],
         inverse: [{
@@ -211,8 +219,8 @@ export const transformNotes = async (studio: Studio, request: TransformRequest):
     }
     return {
         edit,
-        op: request.op,
-        amount,
+        context,
+        unitUuid: (state.unit as { uuid: string }).uuid,
         before: { notes: notes.length, notesPerBar: Math.round(10 * notes.length / bars) / 10 },
         after: { notes: after, notesPerBar: Math.round(10 * after / bars) / 10 },
         removed,
@@ -220,4 +228,14 @@ export const transformNotes = async (studio: Studio, request: TransformRequest):
         changed,
         changes: Object.entries(how).filter(([, n]) => n > 0).map(([what, n]) => `${n} ${what}`).join(", ") || "none",
     }
+}
+
+/** Applies a note operation from NOTE_OPS to the notes of one track that start inside whole bars. */
+export const transformNotes = async (studio: Studio, request: TransformRequest): Promise<TransformResult> => {
+    const info = NOTE_OPS[request.op]
+    if (info === undefined) {throw new EditError(`Unknown note operation "${request.op}"`)}
+    const amount = request.amount ?? info.defaultAmount
+    const r = await rewriteNotes(studio, request, `${request.op} at ${amount}`, info.kind,
+        (notes, { meter }) => applyNoteOp(notes, request.op, amount, meter))
+    return { edit: r.edit, op: request.op, amount, before: r.before, after: r.after, removed: r.removed, added: r.added, changed: r.changed, changes: r.changes }
 }

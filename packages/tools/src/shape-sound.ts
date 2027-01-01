@@ -341,6 +341,9 @@ export const revertEdit = async (studio: Studio, edit: Edit): Promise<RevertResu
             }
             throw error
         }
+        // a performance also drew a volume curve
+        const curves = edit.inverse.filter(op => op.op === "automation.revert")
+        if (curves.length > 0) {await revertAutomation(studio, { ...edit, inverse: curves })}
         return { reverted: true, notes: true }
     }
     return revertAutomation(studio, edit)

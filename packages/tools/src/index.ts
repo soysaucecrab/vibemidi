@@ -21,3 +21,4 @@ export {
     type RecipeRequest,
 } from "./recipe-plan.ts"
 export * from "./samples.ts"
+export * from "./perform.ts"

@@ -28,6 +28,7 @@ export type RegionEvents = {
 
 export type TrackEvents = {
     readonly timeSignature: { readonly numerator: number; readonly denominator: number }
+    readonly bpm: number
     readonly duration: number
     readonly labels: readonly string[]
     readonly unitCount: number
@@ -52,6 +53,7 @@ const project = await openDAW.getProject()
 const units = project.audioUnits.filter(unit => unit.label === LABEL)
 const base = {
     timeSignature: {numerator: project.timeSignature.numerator, denominator: project.timeSignature.denominator},
+    bpm: project.bpm,
     duration: project.duration,
     labels: project.audioUnits.map(unit => unit.label),
     unitCount: units.length, unit: null, regions: []

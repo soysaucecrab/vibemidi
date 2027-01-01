@@ -38,7 +38,7 @@ const manifest = {
     },
     tools: [
         "status", "get_song", "get_focus", "analyze", "read_notes", "check", "measure", "shape_sound", "transform_notes", "write_notes",
-        "set_automation", "set_mixer", "add_track", "compose_section", "fill_bars", "compare", "revert",
+        "set_automation", "set_mixer", "add_track", "compose_section", "fill_bars", "perform", "compare", "revert",
     ].map(name => ({ name })),
 }
 writeFileSync(join(STAGE, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`)

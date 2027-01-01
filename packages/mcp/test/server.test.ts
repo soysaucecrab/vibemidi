@@ -50,7 +50,7 @@ afterEach(async () => {
 describe("tool list", () => {
     it("offers typed tools and never a script runner", async () => {
         const { tools } = await client.listTools()
-        expect(tools.map(t => t.name).sort()).toEqual(["add_track", "analyze", "check", "compare", "compose_section", "fill_bars", "get_focus", "get_song", "measure", "read_notes", "revert", "set_automation", "set_mixer", "shape_sound", "status", "transform_notes", "write_notes"])
+        expect(tools.map(t => t.name).sort()).toEqual(["add_track", "analyze", "check", "compare", "compose_section", "fill_bars", "get_focus", "get_song", "measure", "perform", "read_notes", "revert", "set_automation", "set_mixer", "shape_sound", "status", "transform_notes", "write_notes"])
         const shape = tools.find(t => t.name === "shape_sound")!
         expect(shape.description).toContain("muffle (sound)")
         expect(shape.description).toContain("먹먹하게")
