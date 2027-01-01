@@ -474,27 +474,32 @@ export const createMcpServer = (host: StudioHost, options: McpServerOptions = {}
         description: "For bowed strings (violin, viola, cello, string parts), best on a recorded violin track from add_track: plays the "
             + "notes of one track in whole bars the way a player would. Dynamics rise towards each phrase's highest note and ease "
             + "off at its end; notes bowed together overlap slightly; long notes swell (a volume curve on the track); timing and "
-            + "velocity vary a little. The written dynamics stay the base. Use when the user says the strings sound mechanical, "
-            + "flat or like MIDI. Notes and curve are one edit: revert undoes both (two undo steps in openDAW).",
+            + "velocity vary a little. The written dynamics stay the base. On a recorded violin track, short and detached notes "
+            + "move to a recorded spiccato track made next to it (\"<track> 튕기기\"), since a bowed sustain recording cannot play "
+            + "them crisply; spiccato false keeps them. Use when the user says the strings sound mechanical, flat or like MIDI. "
+            + "Everything is one edit: revert undoes it all (several undo steps in openDAW).",
         inputSchema: {
             track: z.string().min(1).describe("Track (unit) label exactly as get_song shows it"),
             from_bar: z.number().int().min(1),
             to_bar: z.number().int().min(1),
             amount: z.number().gt(0).max(1).optional().describe(`How strongly, 0-1 (default ${DEFAULT_PERFORM_AMOUNT})`),
+            spiccato: z.boolean().optional().describe("Move short notes of a recorded violin to a spiccato track (default true)"),
         },
         annotations: { destructiveHint: false },
     }, async args => guarded(async () => {
         if (args.to_bar < args.from_bar) {return failure("to_bar must not be before from_bar")}
         const result = await perform(host.studio, {
             track: args.track, fromBar: args.from_bar, toBar: args.to_bar, ...(args.amount === undefined ? {} : { amount: args.amount }),
+            ...(args.spiccato === undefined ? {} : { spiccato: args.spiccato }),
         })
         edits.set(result.edit.id, result.edit)
         return text({
             edit_id: result.edit.id,
             did: `performed ${args.track}, bars ${args.from_bar}-${args.to_bar} (amount ${result.amount}): ${result.notes} notes in `
-                + `${result.phrases} phrases, ${result.changed} changed, ${result.joined} bowed together, ${result.swells} long notes swelling.`,
+                + `${result.phrases} phrases, ${result.changed} changed, ${result.joined} bowed together, ${result.swells} long notes swelling`
+                + (result.spiccato === undefined ? "." : `, ${result.spiccato.notes} short notes moved to "${result.spiccato.track}"${result.spiccato.created ? " (new track)" : ""}.`),
             ...(result.swellsSkipped === undefined ? {} : { swells_not_drawn: result.swellsSkipped }),
-            note: "Undo in openDAW twice, or revert, to remove it.",
+            note: "revert removes all of it (in openDAW it is several undo steps).",
         })
     }))
 

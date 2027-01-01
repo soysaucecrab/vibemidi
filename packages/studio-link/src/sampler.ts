@@ -149,3 +149,15 @@ for (let c = 0; c < U.channels; c++) {
 }
 const sample = await openDAW.addSample(audio, U.name)
 return {uuid: sample.uuid, added: true, duration: sample.duration}`
+
+export type SamplerSamples = { readonly count: number; readonly instrument: string | null; readonly samples: readonly string[] }
+
+/** Read-only: the instrument of the track with this label and, for a Sampler, the names of its zones' samples. */
+export const samplerSamplesScript = (label: string): StudioScript => script`
+const LABEL = ${label}
+const project = await openDAW.getProject()
+const units = project.audioUnits.filter(u => u.label === LABEL)
+if (units.length !== 1) {return {count: units.length, instrument: null, samples: []}}
+const instrument = units[0].instrument
+const key = instrument ? instrument.key : null
+return {count: 1, instrument: key, samples: key === "Sampler" ? instrument.zones.map(z => z.sample ? z.sample.name : null).filter(n => n !== null) : []}`

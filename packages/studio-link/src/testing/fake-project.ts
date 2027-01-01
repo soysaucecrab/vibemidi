@@ -274,8 +274,8 @@ const workingCopy = (studio: FakeProject): unknown => {
     /** A Sampler instrument: its fields live on the (clonable) data; the methods come from a proxy */
     const samplerApi = (data: Record<string, unknown>) => {
         const methods: Record<string, unknown> = {
-            addZone(sample: { uuid: string }, props: Record<string, unknown> = {}) {
-                const zone = { sampleUuid: sample.uuid, ...props };
+            addZone(sample: { uuid: string; name?: string }, props: Record<string, unknown> = {}) {
+                const zone = { sampleUuid: sample.uuid, sample: { uuid: sample.uuid, name: sample.name ?? "" }, ...props };
                 (data.zones as unknown[]).push(zone)
                 return zone
             },

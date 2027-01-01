@@ -227,3 +227,14 @@ export const importWindow = (mono: Float32Array, sampleRate: number, spec: Pick<
     }
     return { start, end: Math.min(mono.length, start + Math.round(spec.maxSeconds * sampleRate)) }
 }
+
+/** The family whose names match most of these sample names, if any: which recorded instrument a Sampler track plays */
+export const familyOf = (sampleNames: readonly string[]): FamilyId | null => {
+    let best: FamilyId | null = null, hits = 0
+    for (const [id, family] of Object.entries(MULTISAMPLE_FAMILIES) as [FamilyId, MultisampleFamily][]) {
+        const pattern = new RegExp(family.match)
+        const n = sampleNames.filter(name => pattern.test(name)).length
+        if (n > hits) {best = id; hits = n}
+    }
+    return hits * 2 > sampleNames.length ? best : null
+}

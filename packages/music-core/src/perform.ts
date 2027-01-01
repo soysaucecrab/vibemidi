@@ -28,7 +28,31 @@ export const STRING_PERFORMANCE = {
     /** Timing spread in seconds and velocity spread, at amount 1 */
     humanizeSeconds: 0.008,
     humanizeVelocity: 0.03,
+    /**
+     * Notes a player bounces off the string (spiccato) instead of bowing on it: any note this short (seconds), or a
+     * detached one (a gap of `detachedGap` of the time to the next onset) up to `detachedSeconds`
+     */
+    short: { seconds: 0.2, detachedSeconds: 0.45, detachedGap: 0.25 },
 } as const
+
+/** Ids of the notes a player would play short and off the string (spiccato), from their length and the gap after them */
+export const shortNotes = (notes: readonly EditableNote[], bpm: number): Set<string> => {
+    const { seconds, detachedSeconds, detachedGap } = STRING_PERFORMANCE.short
+    const ppqnPerSecond = (QUARTER * bpm) / 60
+    const groups = onsets(notes)
+    const out = new Set<string>()
+    groups.forEach((group, i) => {
+        const next = groups[i + 1]
+        for (const note of group) {
+            const length = note.duration / ppqnPerSecond
+            const spacing = next === undefined ? Number.POSITIVE_INFINITY : (next[0] as EditableNote).start - note.start
+            const gap = spacing - note.duration
+            const detached = next === undefined ? false : gap >= detachedGap * spacing
+            if (length <= seconds || (detached && length <= detachedSeconds)) {out.add(note.id)}
+        }
+    })
+    return out
+}
 
 /** A point of the volume curve: song PPQN and dB relative to the track's resting level */
 export type VolumePoint = { readonly position: number; readonly db: number }
@@ -90,7 +114,11 @@ export const phrases = (notes: readonly EditableNote[], meter: Meter): EditableN
  * note of a phrase eases off; notes bowed together overlap slightly; long notes swell (a volume curve, since one
  * recorded note cannot change its own loudness); timing and velocity vary a little. Written dynamics stay the base.
  */
-export const performStrings = (notes: readonly EditableNote[], options: { readonly meter: Meter; readonly bpm: number; readonly amount: number }): Performance => {
+export const performStrings = (
+    notes: readonly EditableNote[],
+    options: { readonly meter: Meter; readonly bpm: number; readonly amount: number; readonly short?: ReadonlySet<string> },
+): Performance => {
+    const short = options.short ?? new Set<string>()
     const { meter, bpm } = options
     const amount = Math.min(1, Math.max(0, options.amount))
     const P = STRING_PERFORMANCE
@@ -117,7 +145,8 @@ export const performStrings = (notes: readonly EditableNote[], options: { readon
             const ending = i === phrase.length - 1 && phrase.length > 1 ? P.phraseEndSoften : 0
             const next = phrase[i + 1]
             const gap = next === undefined ? Number.POSITIVE_INFINITY : (next[0] as EditableNote).start - end(group)
-            const join = next !== undefined && gap < P.legatoGapBeats * beat
+            // a short (spiccato) note keeps its length: it leaves the string
+            const join = next !== undefined && gap < P.legatoGapBeats * beat && !group.some(note => short.has(note.id))
             const shift = Math.round(noise(`${start}:t`) * P.humanizeSeconds * amount * ppqnPerSecond)
             for (const note of group) {
                 const velocity = note.velocity + amount * ((P.arcDepth / 2) * arc + lean - ending + noise(`${note.id}:v`) * P.humanizeVelocity)
@@ -127,7 +156,7 @@ export const performStrings = (notes: readonly EditableNote[], options: { readon
             }
             // swell a long note; bowed on from the note before, it starts at rest (no step in the earlier note's tail) and grows
             const length = end(group) - start
-            if (amount > 0 && length / ppqnPerSecond >= P.swellSeconds) {
+            if (amount > 0 && length / ppqnPerSecond >= P.swellSeconds && !group.some(note => short.has(note.id))) {
                 const stop = start + length
                 const resume = next === undefined ? stop + Math.round(0.3 * ppqnPerSecond) : (next[0] as EditableNote).start
                 const bowedOn = i > 0 && joinedBefore

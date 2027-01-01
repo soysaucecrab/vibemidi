@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { performStrings, phrases, STRING_PERFORMANCE, type EditableNote } from "../src/index.ts"
+import { familyOf, performStrings, phrases, shortNotes, STRING_PERFORMANCE, type EditableNote } from "../src/index.ts"
 
 const Q = 960
 const n = (i: number, beat: number, beats: number, pitch: number, velocity = 0.6): EditableNote =>
@@ -65,5 +65,25 @@ describe("string performance", () => {
 
     it("performs the same notes the same way", () => {
         expect(performStrings(line, options)).toEqual(performStrings(line, options))
+    })
+
+    it("finds the notes a player bounces: very short ones, and detached ones", () => {
+        // at 96 bpm a sixteenth lasts 0.16 s; a detached eighth (half its length) 0.16 s; a touching eighth 0.31 s
+        const notes = [
+            n(0, 0, 0.25, 60), n(1, 0.25, 0.25, 62), n(2, 0.5, 0.25, 64), n(3, 0.75, 0.25, 65),
+            n(4, 1, 0.25, 67), n(5, 1.5, 0.5, 69), n(6, 2, 0.5, 71), n(7, 2.5, 0.5, 72), n(8, 3, 2, 74),
+        ]
+        expect([...shortNotes(notes, 96)].sort()).toEqual(["n0", "n1", "n2", "n3", "n4"])
+        // a short note keeps its length in the performance: it leaves the string
+        const played = performStrings(notes, { ...options, short: shortNotes(notes, 96) })
+        expect(played.notes.find(x => x.id === "n1")?.duration).toBe(Math.round(0.25 * Q))
+        expect((played.notes.find(x => x.id === "n5")?.duration ?? 0)).toBeGreaterThan(0.5 * Q)
+    })
+
+    it("tells which recorded instrument a Sampler plays from its sample names", () => {
+        expect(familyOf(["VSCO2CE_v2_LLVln_ArcoVib_A3_p", "VSCO2CE_v2_LLVln_ArcoVib_A3_f"])).toBe("violin")
+        expect(familyOf(["VSCO2CE_v2_LLVln_spic_A2_v1_rr1"])).toBe("violin-spiccato")
+        expect(familyOf(["Kick", "Snare"])).toBeNull()
+        expect(familyOf([])).toBeNull()
     })
 })
